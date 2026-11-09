@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import handler from '../api/gemini.js';
+
+function response(){
+  return {statusCode:200,headers:{},body:null,setHeader(k,v){this.headers[k]=v;return this;},status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;},send(v){this.body=v;return this;},end(){return this;}};
+}
+function request(){return {method:'POST',headers:{origin:'http://localhost:3000'},body:{contents:[{parts:[{text:'test'}]}]}};}
+
+test('el timeout de Gemini responde 504 sin reintentar ni registrar credenciales',async()=>{
+  const oldFetch=globalThis.fetch,oldTimer=globalThis.setTimeout,oldClear=globalThis.clearTimeout,oldWarn=console.warn,oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
+  const sentinel='unit-test-secret-not-for-logs';let calls=0,delay=0;const logs=[];
+  try{
+    process.env.GEMINI_API_KEY=sentinel;
+    delete process.env.GEMINI_FALLBACK_MODELS;
+    globalThis.setTimeout=(fn,ms)=>{delay=ms;queueMicrotask(fn);return 1;};
+    globalThis.clearTimeout=()=>{};
+    globalThis.fetch=(_url,{signal})=>{calls++;return new Promise((_resolve,reject)=>{const abort=()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'}));if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});});};
+    console.warn=(...args)=>logs.push(args);
+    const res=response();await handler(request(),res);
+    assert.equal(res.statusCode,504);assert.equal(res.body.error.code,'GEMINI_TIMEOUT');
+    assert.equal(calls,1);assert.equal(delay,15000);
+    assert.doesNotMatch(JSON.stringify(logs),new RegExp(sentinel));
+  }finally{
+    globalThis.fetch=oldFetch;globalThis.setTimeout=oldTimer;globalThis.clearTimeout=oldClear;console.warn=oldWarn;
+    if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;
+    if(oldFallback===undefined)delete process.env.GEMINI_FALLBACK_MODELS;else process.env.GEMINI_FALLBACK_MODELS=oldFallback;
+  }
+});
+
+test('404 y 429 avanzan a modelos configurados sin repetir los fallidos',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
+  const urls=[];
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';
+    process.env.GEMINI_MODEL='gemini-3.8-flash';
+    process.env.GEMINI_FALLBACK_MODELS='gemini-flash-latest';
+    globalThis.fetch=async url=>{
+      urls.push(String(url));
+      if(urls.length===1)return {ok:false,status:404,text:async()=>'model not found'};
+      return {ok:false,status:429,text:async()=>'quota exhausted'};
+    };
+    const res=response();await handler(request(),res);
+    assert.equal(res.statusCode,429);
+    assert.equal(res.body.error.code,'GEMINI_QUOTA');
+    assert.equal(urls.length,2);
+    assert.match(urls[0],/gemini-3\.8-flash/);
+    assert.match(urls[1],/gemini-flash-latest/);
+  }finally{
+    globalThis.fetch=oldFetch;
+    if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;
+    if(oldFallback===undefined)delete process.env.GEMINI_FALLBACK_MODELS;else process.env.GEMINI_FALLBACK_MODELS=oldFallback;
+    delete process.env.GEMINI_MODEL;
+  }
+});
+
+test('un 404 de todos los modelos configurados devuelve error de proveedor sin reintentos',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
+  let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';process.env.GEMINI_MODEL='gemini-3.8-flash';delete process.env.GEMINI_FALLBACK_MODELS;
+    globalThis.fetch=async()=>{calls++;return {ok:false,status:404,text:async()=>'model not found'};};
+    const res=response();await handler(request(),res);
+    assert.equal(res.statusCode,404);assert.equal(calls,1);
+  }finally{
+    globalThis.fetch=oldFetch;
+    if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;
+    if(oldFallback===undefined)delete process.env.GEMINI_FALLBACK_MODELS;else process.env.GEMINI_FALLBACK_MODELS=oldFallback;
+    delete process.env.GEMINI_MODEL;
+  }
+});
+
+test('un timeout avanza una vez al fallback configurado y acepta su respuesta',async()=>{
+  const oldFetch=globalThis.fetch,oldTimer=globalThis.setTimeout,oldClear=globalThis.clearTimeout;
+  const oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
+  let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';process.env.GEMINI_MODEL='gemini-3.8-flash';process.env.GEMINI_FALLBACK_MODELS='gemini-flash-latest';
+    globalThis.setTimeout=(fn)=>{queueMicrotask(fn);return 1;};globalThis.clearTimeout=()=>{};
+    globalThis.fetch=(_url,{signal})=>{
+      calls++;
+      if(calls===1)return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'})),{once:true}));
+      return Promise.resolve({ok:true,status:200,text:async()=>'{}'});
+    };
+    const res=response();await handler(request(),res);
+    assert.equal(calls,2);assert.equal(res.statusCode,200);
+  }finally{
+    globalThis.fetch=oldFetch;globalThis.setTimeout=oldTimer;globalThis.clearTimeout=oldClear;
+    if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;
+    if(oldFallback===undefined)delete process.env.GEMINI_FALLBACK_MODELS;else process.env.GEMINI_FALLBACK_MODELS=oldFallback;
+    delete process.env.GEMINI_MODEL;
+  }
+});
+
+test('el endpoint conserva una respuesta correcta',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY;let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';
+    globalThis.fetch=async()=>{calls++;return {ok:true,text:async()=>'{\"candidates\":[]}'};};
+    const res=response();await handler(request(),res);
+    assert.equal(calls,1);assert.equal(res.statusCode,200);
+    assert.equal(res.headers['Content-Type'],'application/json; charset=utf-8');
+    assert.equal(res.body,'{\"candidates\":[]}');
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;}
+});
+
+test('HTTP 504 del proveedor se clasifica como timeout y no se reintenta el modelo',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
+  let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';process.env.GEMINI_MODEL='gemini-3.8-flash';delete process.env.GEMINI_FALLBACK_MODELS;
+    globalThis.fetch=async()=>{calls++;return {ok:false,status:504,text:async()=>'gateway timeout'};};
+    const res=response();await handler(request(),res);
+    assert.equal(res.statusCode,504);assert.equal(res.body.error.code,'GEMINI_TIMEOUT');assert.equal(calls,1);
+  }finally{
+    globalThis.fetch=oldFetch;
+    if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;
+    if(oldFallback===undefined)delete process.env.GEMINI_FALLBACK_MODELS;else process.env.GEMINI_FALLBACK_MODELS=oldFallback;
+    delete process.env.GEMINI_MODEL;
+  }
+});

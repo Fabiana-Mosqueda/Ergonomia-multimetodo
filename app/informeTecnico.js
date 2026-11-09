@@ -1,0 +1,167 @@
+import {compararSnapshotsEvaluacion,idEvaluacion} from './modules/evaluaciones.js';
+import {categoriaRiesgoNIOSH,formatearNIOSH} from './directMethodEvaluation.js';
+
+function esc(value) {
+  return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+
+function list(items, renderItem, empty='Sin registros.') {
+  return Array.isArray(items)&&items.length
+    ? '<ul>'+items.map(renderItem).join('')+'</ul>'
+    : '<p>'+esc(empty)+'</p>';
+}
+
+function fmt(value) {
+  if(value===null||value===undefined||value==='')return 'No informado';
+  if(typeof value==='object')return esc(JSON.stringify(value));
+  return esc(value);
+}
+
+function evidenciaPareceFotografia(evidence,blob){
+  const mime=String(blob?.type||evidence?.mime||'').toLowerCase();
+  const tipo=String(evidence?.tipo||'').toLowerCase();
+  const nombre=String(evidence?.archivoNombre||'');
+  return mime.startsWith('image/')||/foto|fotograf[ií]a/.test(tipo)||/\.(avif|bmp|gif|jpe?g|png|webp)$/i.test(nombre);
+}
+
+async function blobComoDataURI(blob,mime){
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  let binary='';
+  const chunkSize=0x8000;
+  for(let offset=0;offset<bytes.length;offset+=chunkSize){
+    binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+chunkSize,bytes.length)));
+  }
+  if(typeof globalThis.btoa!=='function')throw new Error('Este entorno no ofrece codificación Base64 para el informe.');
+  return 'data:'+mime+';base64,'+globalThis.btoa(binary);
+}
+
+/** Prepara solamente originales asociados a evidencias; no muta el caso y tolera fallos por archivo. */
+export async function prepararImagenesInforme(evidencias=[]){
+  const images=new Map(),canonicalByDataURI=new Map();
+  if(!Array.isArray(evidencias))return images;
+  const idCounts=new Map();
+  for(const evidence of evidencias)if(evidence?.id)idCounts.set(evidence.id,(idCounts.get(evidence.id)||0)+1);
+  let imageIndex=0;
+  for(const evidence of evidencias){
+    const original=evidence?.archivoOriginal;
+    if(!evidenciaPareceFotografia(evidence,original))continue;
+    if(!evidence||typeof evidence!=='object')continue;
+    if(!evidence.id||idCounts.get(evidence.id)!==1){images.set(evidence,{kind:'unavailable',reason:evidence.id?'El identificador de evidencia está duplicado; no se puede asociar la fotografía sin ambigüedad.':'La evidencia no tiene un identificador válido para asociar la fotografía.'});continue;}
+    const embeddedDataURI=typeof evidence.dataUrl==='string'?evidence.dataUrl:'';
+    const dataMatch=embeddedDataURI.match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i);
+    if(dataMatch){
+      const duplicate=canonicalByDataURI.get(embeddedDataURI);
+      if(duplicate){images.set(evidence,{kind:'duplicate',targetId:duplicate.id,targetDescription:duplicate.description,targetAnchorId:duplicate.anchorId});continue;}
+      const image={kind:'embedded',dataURI:embeddedDataURI,mime:dataMatch[1].toLowerCase(),size:Math.floor(dataMatch[2].length*3/4),fileName:evidence.archivoNombre||evidence.nombre||'archivo original',anchorId:'fotografia-evidencia-'+(++imageIndex)};
+      canonicalByDataURI.set(embeddedDataURI,{id:evidence.id,description:evidence.descripcion||evidence.id,anchorId:image.anchorId});
+      images.set(evidence,image);
+      continue;
+    }
+    if(typeof Blob==='undefined'||!(original instanceof Blob)){
+      images.set(evidence,{kind:'unavailable',reason:'No está disponible el archivo binario original de esta evidencia.'});
+      continue;
+    }
+    const mime=String(original.type||evidence.mime||'').split(';')[0].trim().toLowerCase();
+    if(!mime.startsWith('image/')){
+      images.set(evidence,{kind:'unavailable',reason:'El tipo MIME del archivo original no permite identificarlo como imagen.'});
+      continue;
+    }
+    if(original.size===0){
+      images.set(evidence,{kind:'unavailable',reason:'El archivo original está vacío.'});
+      continue;
+    }
+    try{
+      const dataURI=await blobComoDataURI(original,mime);
+      const duplicate=canonicalByDataURI.get(dataURI);
+      if(duplicate){
+        images.set(evidence,{kind:'duplicate',targetId:duplicate.id,targetDescription:duplicate.description,targetAnchorId:duplicate.anchorId});
+        continue;
+      }
+      const image={kind:'embedded',dataURI,mime,size:original.size,fileName:evidence.archivoNombre||'archivo original',anchorId:'fotografia-evidencia-'+(++imageIndex)};
+      canonicalByDataURI.set(dataURI,{id:evidence.id,description:evidence.descripcion||evidence.id,anchorId:image.anchorId});
+      images.set(evidence,image);
+    }catch(error){
+      images.set(evidence,{kind:'unavailable',reason:'No se pudo leer el archivo original: '+(error?.message||String(error))});
+    }
+  }
+  return images;
+}
+
+/** Genera un informe local a partir del estado existente; no calcula ni muta datos. */
+export function generarInformeTecnicoHTML(state={}, {imagenesPorEvidencia=new Map()}={}) {
+  const evidencias=Array.isArray(state.evidencias)?state.evidencias:[];
+  const evidenciaNombre=id=>evidencias.find(item=>item.id===id)?.descripcion||id||'Sin evidencia asociada';
+  const posturas=Array.isArray(state.posturasConfirmadas)?state.posturasConfirmadas:[];
+  const posturaPorId=id=>posturas.find(item=>item.id===id);
+  const datos=Array.isArray(state.datos)?state.datos:[];
+  const resultados=Array.isArray(state.resultados)?state.resultados:[];
+  const acciones=Array.isArray(state.accionesCorrectivas)?state.accionesCorrectivas:[];
+  const evaluacionesPorId=new Map(resultados.map((item,index)=>[idEvaluacion(item,index,state.id),item]));
+  const fecha=new Date().toLocaleString('es-AR');
+  const imagenHTML=(item)=>{
+    const image=imagenesPorEvidencia?.get?.(item);
+    const embedded=typeof item?.dataUrl==='string'&&/^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(item.dataUrl)?item.dataUrl:'';
+    if(embedded&&!image)return '<figure class="evidence-photo"><img src="'+esc(embedded)+'" alt="Fotografía de '+esc(item.descripcion||'evidencia')+'"><figcaption>'+esc(item.archivoNombre||item.nombre||'archivo original')+' · fotografía original asociada a esta evidencia.</figcaption></figure>';
+    if(image?.kind==='embedded')return '<figure class="evidence-photo" id="'+esc(image.anchorId)+'"><img src="'+esc(image.dataURI)+'" alt="Fotografía de '+esc(item.descripcion||'evidencia')+'" loading="lazy"><figcaption>'+esc(image.fileName)+' · '+esc(image.mime)+' · '+fmt(image.size)+' bytes; archivo original asociado a esta evidencia.</figcaption></figure>';
+    if(image?.kind==='duplicate')return '<p class="muted">Fotografía idéntica ya incorporada en la evidencia «'+esc(image.targetDescription)+'»; <a href="#'+esc(image.targetAnchorId)+'">ver imagen incluida</a>.</p>';
+    if(image?.kind==='unavailable')return '<p class="photo-warning"><b>Fotografía no incorporada:</b> '+esc(image.reason)+'</p>';
+    return '';
+  };
+  const evidenciaHTML=list(evidencias,item=>'<li><b>'+esc(item.descripcion||'Evidencia')+'</b> — '+esc(item.tipo||'tipo no informado')+'; archivo: '+esc(item.archivoNombre||'no asociado')+'; tamaño registrado: '+fmt(item.archivoSize)+' bytes.'+imagenHTML(item)+'</li>');
+  const posturaHTML=list(posturas,item=>'<li><b>'+esc(item.descripcion||'Postura')+'</b> — evidencia: '+esc(evidenciaNombre(item.evidenciaId))+'; estado: '+esc(item.estado||'no informado')+'.'+list(Object.values(item.segmentos||{}),segment=>'<li>'+esc(segment.segmento)+(segment.lado?' · '+esc(segment.lado):'')+': '+fmt(segment.angulo)+(segment.angulo===null?'':'°')+'; sentido: '+fmt(segment.sentido)+'; referencia: '+fmt(segment.referencia)+'; estado: '+esc(segment.estado||'no informado')+'.</li>','Sin segmentos confirmados.')+'</li>');
+  const estimationHTML=list(Array.isArray(state.estimacionesPosturales)?state.estimacionesPosturales:[],registro=>{
+    const angles=Array.isArray(registro.angulos)?registro.angulos:[];
+    const tones={ok:'#16a34a',warn:'#d97706',high:'#dc2626',neutral:'#94a3b8'};
+    const definitions=[
+      {label:'Tronco',match:key=>key.includes('.tronco.'),range:'0°–20°',ok:n=>n<=20,color:n=>n<=10?tones.ok:n>60?tones.high:tones.warn},
+      {label:'Cuello',match:key=>key.includes('.cuello.'),range:'0°–10°',ok:n=>n<=10,color:n=>n<=10?tones.ok:n<=20?tones.warn:tones.high},
+      {label:'Brazo',match:key=>key.includes('.ua.')||key.includes('brazoSuperior'),range:'0°–20°',ok:n=>n<=20,color:n=>n<=20?tones.ok:n<=45?tones.warn:tones.high},
+      {label:'Antebrazo',match:key=>key.includes('.antebrazo.'),range:'60°–100°',ok:n=>n>=60&&n<=100,color:n=>n>=60&&n<=100?tones.ok:tones.warn},
+      {label:'Muñeca',match:key=>key.includes('.muneca.'),range:'0°–15°',ok:n=>n<=15,color:n=>n<=15?tones.ok:tones.warn}
+    ].map(def=>({...def,items:angles.filter(item=>def.match(String(item.key||'')))}));
+    const colorFor=label=>{const group=definitions.find(item=>item.label===label),item=group?.items.reduce((best,next)=>Number(next.valor)>Number(best.valor)?next:best,group.items[0]),n=Number(item?.valor);return !item||item.valor===null||item.valor===''||!Number.isFinite(n)?tones.neutral:group.color(n)};
+    const silhouette='<svg viewBox="0 0 120 210" role="img" aria-label="Silueta anatómica con riesgo por segmento" style="width:90px;max-height:170px"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="60" cy="17" r="12" fill="'+colorFor('Cuello')+'" stroke="'+colorFor('Cuello')+'"/><path d="M55 29 L55 37 M65 29 L65 37" stroke="'+colorFor('Cuello')+'" stroke-width="6"/><path d="M43 39 Q60 34 77 39 L82 90 Q60 98 38 90Z" fill="'+colorFor('Tronco')+'" stroke="'+colorFor('Tronco')+'" stroke-width="2"/><path d="M42 43 L31 73 M78 43 L89 73" stroke="'+colorFor('Brazo')+'" stroke-width="10"/><path d="M31 73 L24 103 M89 73 L96 103" stroke="'+colorFor('Antebrazo')+'" stroke-width="8"/><path d="M24 103 L22 112 M96 103 L98 112" stroke="'+colorFor('Muñeca')+'" stroke-width="7"/><path d="M45 94 L43 143 L39 176 M75 94 L77 143 L81 176" stroke="'+tones.neutral+'" stroke-width="12"/><path d="M39 176 L29 179 M81 176 L91 179" stroke="'+tones.neutral+'" stroke-width="7"/></g></svg>';
+    const visual=angles.length?'<div class="pose-summary">'+silhouette+'<ul>'+definitions.filter(def=>def.items.length).map(def=>{const angle=def.items.reduce((best,next)=>Number(next.valor)>Number(best.valor)?next:best,def.items[0]),n=Number(angle.valor),within=angle.valor!==null&&angle.valor!==''&&Number.isFinite(n)&&def.ok(n);return '<li style="color:'+colorFor(def.label)+'"><b>'+esc(def.label)+': '+fmt(angle.valor)+(within||Number.isFinite(n)&&angle.valor!==null&&angle.valor!==''?'°':'')+'</b><br><small>Óptimo '+esc(def.range)+' · '+(within?'✔ En rango':'⚠ Fuera de rango óptimo')+'</small></li>'}).join('')+'</ul></div>':'<p>Sin ángulos geométricos disponibles.</p>';
+    const detail=list(angles,angle=>'<li>'+esc(angle.segmento||angle.key||'segmento no informado')+': '+fmt(angle.valor)+' '+esc(angle.unidad||'')+'; referencia: '+fmt(angle.referenciaGeometrica)+'; visibilidad: '+fmt(angle.visibilidadMinima)+'; revisión: '+esc(angle.estadoRevision||'pendiente/no informada')+'.</li>');
+    return '<li><b>'+esc(evidenciaNombre(registro.evidenciaId))+'</b> — '+esc(registro.metodo||registro.modelo||'método no informado')+'; estado de detección: '+esc(registro.status||registro.estado||'no informado')+'. '+visual+'<details><summary>Ver detalle técnico geométrico</summary>'+detail+'</details><br><small>Estimaciones geométricas, no mediciones ni datos profesionales confirmados. Colores orientativos para lectura visual; no equivalen a una puntuación de método.</small></li>';
+  });
+  const dataHTML=list(datos,item=>'<li><b>'+esc(item.metodo||'Método')+' · '+esc(item.nombre||item.variable||'Dato')+'</b>: '+fmt(item.valor)+' '+esc(item.unidad||'')+'; estado: '+(item.confirmado===true?'confirmado':'no confirmado')+'; confirmante: '+esc(item.confirmadoPor||'no informado')+'; evidencia: '+esc((Array.isArray(item.evidencias)?item.evidencias:[]).map(evidenciaNombre).join(', ')||evidenciaNombre(posturaPorId(item.posturaId)?.evidenciaId))+'; postura: '+esc(item.posturaId||'no vinculada')+'.</li>');
+  const resultHTML=list(resultados,(item,index)=>{
+    const r=item.resultado||{};
+    const postureId=item.metadata?.posturaId;
+    const evidenceIds=[...new Set([...(Array.isArray(item.metadata?.evidenciaIds)?item.metadata.evidenciaIds:[]),...(item.metadata?.evidenciaId?[item.metadata.evidenciaId]:[])])];
+    const action=acciones.find(entry=>entry.id===item.metadata?.accionCorrectivaId);
+    const baseId=item.metadata?.evaluacionBaseId||item.metadata?.reevaluacionDeId;
+    const directContext=item.metadata?.condicionesDirectas;
+    const directAngles=Array.isArray(item.metadata?.angulos2D)?item.metadata.angulos2D:[];
+    const nioshResult=(item.metodo?.id||item.metodo)==='NIOSH_LEVANTAMIENTO'
+      ? '<p><b>Ecuación NIOSH revisada:</b> Límite de Peso Recomendado (LPR/RWL): '+esc(formatearNIOSH(r.detalle?.RWL))+' kg · Índice de Levantamiento (LI): '+esc(formatearNIOSH(r.detalle?.LI))+' · '+esc(categoriaRiesgoNIOSH(r.detalle?.LI))+' · aplicabilidad: '+(r.aplicable===true?'dentro de los rangos ingresados':esc(r.motivoAplicabilidad||'no determinada'))+'.</p>'
+      : '';
+    const directLabels={side:'Lado evaluado',armSense:'Sentido del brazo',legs:'Apoyo de piernas',activity:'Actividad muscular',force:'Carga/fuerza',coupling:'Acoplamiento'};
+    const directValues={AMBOS:'Ambos lados',izq:'Izquierdo',der:'Derecho',FLEXION:'Flexión',EXTENSION:'Extensión',BILATERAL_SIMETRICO:'Bilateral simétrico',UNILATERAL_O_INESTABLE:'Unilateral o inestable',SENTADO:'Sentado',REPETITIVA:'Repetitiva >4 veces/min',ESTATICA:'Estática >1 min',OCASIONAL:'Ocasional',LT2:'<2 kg','2_10':'2 a 10 kg',GT10:'>10 kg',BUENO:'Bueno',REGULAR:'Regular',POBRE:'Pobre'};
+    const directTrace=directContext||directAngles.length
+      ? '<details><summary>Condiciones profesionales y ángulos 2D asociados</summary>'+
+        (directContext?'<p>'+Object.entries(directContext).map(([key,value])=>esc(directLabels[key]||key)+': '+esc(directValues[value]||value)).join('; ')+'.</p>':'')+
+        (item.metadata?.ladoDuplicadoPorEvaluacionIndividual?'<p>RULA evaluó un solo lado; su ángulo se replicó únicamente para completar la entrada bilateral del motor.</p>':'')+
+        (item.metadata?.ladoPuntuado?'<p>REBA evaluó ambos lados y registró el mayor resultado del lado '+esc(item.metadata.ladoPuntuado)+'.</p>':'')+
+        list(item.metadata?.supuestosMetodo,assumption=>'<li>'+esc(assumption)+'</li>','Sin supuestos adicionales registrados.')+
+        list(directAngles,angle=>'<li>'+esc(angle.label||angle.key||'Ángulo')+': '+fmt(angle.valor)+' '+esc(angle.unidad||'')+'; método: '+esc(angle.metodo||'no informado')+'; versión: '+esc(angle.versionMetodo||'no informada')+'; visibilidad mínima: '+fmt(angle.visibilidadMinima)+'; estado de revisión: '+esc(angle.estadoRevision||'usada en cálculo')+'.</li>','Sin estimaciones asociadas.')+'</details>'
+      : '';
+    return '<li><b>'+esc(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b> — resultado guardado: '+fmt(r.valorPrincipal)+'; nivel: '+fmt(r.nivelRiesgo||r.nivelAccion)+'; acción: '+fmt(r.accion)+'; postura: '+esc(postureId||((item.metadata?.posturaIds||[]).join(', ')||'no especificada'))+'; evidencia: '+esc(evidenceIds.length?evidenceIds.map(evidenciaNombre).join(', '):evidenciaNombre(item.metadata?.evidenciaId))+'; fecha: '+esc(item.fecha||'no informada')+'; ID: '+esc(idEvaluacion(item,index,state.id))+'; evaluación base: '+esc(baseId||'no aplica')+'; medida correctiva: '+esc(action?.descripcion||'no vinculada')+'.'+nioshResult+directTrace+'<details><summary>Desglose guardado</summary><pre>'+esc(JSON.stringify(r.detalle||{},null,2))+'</pre></details></li>';
+  });
+  const actionHTML=list(acciones,action=>'<li><b>'+esc(action.descripcion)+'</b> — estado: '+esc(action.estado)+'; registro: '+esc(action.fechaRegistro||action.creadoEn||'no informado')+'; responsable: '+esc(action.responsable||'no informado')+'; vencimiento: '+esc(action.fechaCompromiso||'no informado')+'; implementación: '+esc(action.fechaImplementacion||'no informada')+'; evaluación que la motivó: '+esc(action.evaluacionBaseId||action.evaluacionId||'no vinculada')+'; evidencias: '+esc((Array.isArray(action.evidencias)?action.evidencias:[]).map(evidenciaNombre).join(', ')||'no vinculadas')+'.'+list(action.historial,event=>'<li>'+esc(event.fecha||'fecha no informada')+' · '+esc(event.tipo||'cambio')+' · estado: '+esc(event.estado||'no informado')+' · cambios: '+fmt(event.cambios||{descripcion:event.descripcion,responsable:event.responsable,fechaCompromiso:event.fechaCompromiso,fechaImplementacion:event.fechaImplementacion})+'</li>','Sin eventos históricos registrados.')+'</li>');
+  const comparisonHTML=list(resultados.flatMap((posterior,index)=>{
+    const baseId=posterior.metadata?.evaluacionBaseId||posterior.metadata?.reevaluacionDeId;
+    if(!baseId)return [];
+    const base=evaluacionesPorId.get(baseId),comparison=compararSnapshotsEvaluacion(base,posterior);
+    if(!base)return ['<li>La evaluación '+esc(idEvaluacion(posterior,index,state.id))+' refiere a una evaluación base que no se encontró: '+esc(baseId)+'.</li>'];
+    const posteriorId=idEvaluacion(posterior,index,state.id);
+    const action=acciones.find(entry=>entry.id===posterior.metadata?.accionCorrectivaId);
+    const scores=comparison.comparable
+      ? 'resultado base '+fmt(comparison.valorBase)+' → reevaluación '+fmt(comparison.valorPosterior)+'; diferencia aritmética '+fmt(comparison.diferencia)
+      : 'comparación numérica no disponible: '+esc(comparison.motivo||'método distinto');
+    return ['<li><b>'+esc(posterior.metodo?.nombre||posterior.metodo?.id||'Evaluación')+'</b> — base '+esc(baseId)+' ('+esc(base.fecha||'fecha histórica no registrada')+') → reevaluación '+esc(posteriorId)+' ('+esc(posterior.fecha||'fecha no registrada')+'): '+scores+'; acción vinculada: '+esc(action?.descripcion||'no informada')+'.</li>'];
+  }), item=>item, 'No hay reevaluaciones vinculadas a una evaluación base.');
+  const section=(title,body)=>'<section><h2>'+title+'</h2>'+body+'</section>';
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Informe técnico — '+esc(state.caso||'Caso sin nombre')+'</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:960px;margin:32px auto;padding:0 20px;color:#1b2635}h1,h2{line-height:1.2}section{border-top:1px solid #ccd4df;padding:12px 0}small,.muted{color:#526174}li{margin:.45em 0}pre{white-space:pre-wrap;background:#f3f6f9;padding:12px;border-radius:6px}.notice{background:#fff6db;padding:12px;border-radius:6px}.evidence-photo{margin:12px 0;padding:10px;border:1px solid #ccd4df;border-radius:8px}.evidence-photo img{display:block;max-width:100%;max-height:75vh;object-fit:contain}.evidence-photo figcaption{font-size:.9em;color:#526174}.photo-warning{color:#8a3b00;background:#fff6db;padding:8px;border-radius:6px}.pose-summary{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px;background:#f8fafc;border-radius:8px}.pose-summary ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;flex:1}@media print{body{margin:0;max-width:none}details>summary{display:none}}</style></head><body><h1>Informe técnico de evaluación ergonómica</h1><p><b>Caso:</b> '+esc(state.caso||'Sin nombre')+'<br><b>Tarea:</b> '+esc(state.tarea||'No informada')+'<br><b>Fecha de generación:</b> '+esc(fecha)+'</p><p><b>Contexto:</b><br>'+esc(state.contexto||'No informado')+'</p><p class="notice"><b>Alcance:</b> este informe organiza datos y snapshots ya guardados. No recalcula puntuaciones ni transforma estimaciones en mediciones. Es una ayuda de trabajo; requiere revisión profesional y no es certificación ni dictamen automático.</p>'+section('Evidencias',evidenciaHTML)+section('Estimaciones geométricas',estimationHTML)+section('Posturas confirmadas',posturaHTML)+section('Datos metodológicos confirmados',dataHTML)+section('Evaluaciones históricas',resultHTML)+section('Acciones correctivas',actionHTML)+section('Comparación antes/después',comparisonHTML)+section('Observaciones',list(Array.isArray(state.observaciones)?state.observaciones:[],item=>'<li>'+esc(item.descripcion||item.text||'Observación')+' — clasificación: '+esc(item.clasificacion||'no informada')+'; validación: '+esc(item.estadoValidacion||item.estado||'no informada')+'.</li>'))+section('Exposiciones',list(Array.isArray(state.exposiciones)?state.exposiciones:[],item=>'<li>'+esc(item.evento||'Exposición')+' — frecuencia: '+fmt(item.frecuencia?.valor)+' '+esc(item.frecuencia?.unidad||'')+'; duración: '+fmt(item.duracionPorEvento?.valor)+' '+esc(item.duracionPorEvento?.unidad||'')+'; estado: '+esc(item.frecuencia?.estado||'no informado')+'.</li>'))+section('Factores y medidas preventivas',list(Array.isArray(state.factores)?state.factores:[],item=>'<li>'+esc(item.codigo||'Factor')+' — '+esc(item.texto||item.nombre||'')+'; estado: '+esc(item.estado||'no informado')+'.</li>')+list(Array.isArray(state.medidas)?state.medidas:[],item=>'<li>'+esc(item.descripcion||'Medida')+'; tipo: '+esc(item.tipo||'no informado')+'; estado: '+esc(item.estado||'no informado')+'.</li>','Sin medidas registradas.'))+section('Intentos NIOSH no aplicables',list(Array.isArray(state.intentosNIOSH)?state.intentosNIOSH:[],item=>'<li>'+esc(item.resultado?.motivoAplicabilidad||'Motivo no informado')+' — '+esc(item.fecha||'fecha no informada')+'.</li>'))+'<footer><small>Generado localmente desde el caso abierto. Fecha: '+esc(fecha)+'.</small></footer></body></html>';
+}

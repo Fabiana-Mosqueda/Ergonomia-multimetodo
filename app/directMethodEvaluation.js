@@ -1,0 +1,137 @@
+import { REQUISITOS_RULA_OBSERVACION, transformarEntradaObservacionalRULA } from './rulaDatos.js';
+import { calcularREBA } from './modules/reba.js';
+
+export function crearEntradaNIOSHDirecta(values={}){
+  const [V,D]=String(values.vertical||'75,40').split(',').map(Number);
+  const [F,duration]=String(values.frequency||'0.2|Corta (≤1h)').split('|');
+  return {
+    H:Number(values.H??25),V,D,A:Number(values.A??0),F:Number(F),
+    load:Number(values.load??8),duration,coupling:values.coupling||'Bueno',
+    unaMano:false,sentadoArrodillado:false,cargaInestable:false,
+  };
+}
+
+export function normalizarSnapshotEvaluacionDirecta(snapshot={}){
+  const metadata=snapshot?.metadata&&typeof snapshot.metadata==='object'?snapshot.metadata:{};
+  const evidenciasIds=Array.isArray(snapshot.evidenciasIds)?snapshot.evidenciasIds:Array.isArray(snapshot.evidenciaIds)?snapshot.evidenciaIds:Array.isArray(metadata.evidenciaIds)?metadata.evidenciaIds:[];
+  const ajustes=Array.isArray(snapshot.ajustes)?snapshot.ajustes:Array.isArray(snapshot.resultado?.ajustes)?snapshot.resultado.ajustes:[];
+  const supuestos=Array.isArray(snapshot.supuestos)?snapshot.supuestos:Array.isArray(metadata.supuestosMetodo)?metadata.supuestosMetodo:[];
+  const angulos=Array.isArray(snapshot.angulos)?snapshot.angulos:Array.isArray(metadata.angulos2D)?metadata.angulos2D:[];
+  const evidenciasSnapshot=Array.isArray(snapshot.evidenciasSnapshot)?snapshot.evidenciasSnapshot:Array.isArray(metadata.evidenciasSnapshot)?metadata.evidenciasSnapshot:[];
+  const posturasSnapshot=Array.isArray(snapshot.posturasSnapshot)?snapshot.posturasSnapshot:Array.isArray(metadata.posturasSnapshot)?metadata.posturasSnapshot:[];
+  const posturaIds=Array.isArray(snapshot.posturaIds)?snapshot.posturaIds:Array.isArray(metadata.posturaIds)?metadata.posturaIds:[];
+  const datosConfirmados=Array.isArray(snapshot.datosConfirmados)?snapshot.datosConfirmados:Array.isArray(metadata.datosConfirmados)?metadata.datosConfirmados:[];
+  const datosCapturados=Array.isArray(snapshot.datosCapturados)?snapshot.datosCapturados:Array.isArray(metadata.datosCapturados)?metadata.datosCapturados:[];
+  return {...snapshot,evidenciasIds,evidenciaIds:evidenciasIds,evidenciasSnapshot,posturasSnapshot,posturaIds,datosConfirmados,datosCapturados,ajustes,supuestos,angulos,
+    metadata:{...metadata,evidenciasIds,evidenciaIds:evidenciasIds,evidenciasSnapshot,posturasSnapshot,posturaIds,datosConfirmados,datosCapturados,ajustes,supuestos,angulos}};
+}
+
+export function categoriaRiesgoNIOSH(li){
+  if(li===null||li===undefined||li===''||!Number.isFinite(Number(li)))return 'No disponible';
+  const valor=Number(li);
+  if(valor<=1)return 'Riesgo bajo/aceptable';
+  if(valor<=3)return 'Riesgo moderado — requiere rediseño';
+  return 'Riesgo alto';
+}
+
+export function formatearNIOSH(valor){
+  return valor===null||valor===undefined||valor===''||!Number.isFinite(Number(valor))?'No disponible':Number(valor).toFixed(2);
+}
+
+const angleFor=(angles,key)=>{
+  const value=angles?.[key]?.valor;
+  if(value===undefined||value===null||value===''||!Number.isFinite(Number(value))) {
+    throw new Error('Falta un ángulo 2D para '+key+'. Revisá que la pose y ese segmento estén visibles en la evidencia.');
+  }
+  return Number(value);
+};
+const poseKey=(side,segment)=>`rula.${segment}.${side}.angulo`;
+const toRulaForce=(value,activity)=>({
+  LT2:'<2KG_INTERMITENTE',
+  '2_10':activity==='OCASIONAL'?'2_10KG_INTERMITENTE':'2_10KG_ESTATICA_REPETITIVA',
+  GT10:activity==='OCASIONAL'?'>10KG_INTERMITENTE':'>10KG_ESTATICA_REPETITIVA',
+})[value];
+const toRebaForce=value=>({LT2:1,'2_10':6,GT10:11})[value];
+const toRulaLegs=value=>({BILATERAL_SIMETRICO:'DE_PIE_SIMETRICO',UNILATERAL_O_INESTABLE:'SIN_APOYO_O_ASIMETRICO',SENTADO:'SENTADO_APOYADO'})[value];
+const toRebaLegs=value=>value==='CAMINANDO'?'CAMINANDO':value;
+
+function validateContext(context){
+  for(const key of ['side','armSense','legs','activity','force','coupling'])if(!context?.[key])throw new Error('Completá las condiciones contextuales antes de calcular.');
+  if(!['AMBOS','izq','der'].includes(String(context?.side||'')))throw new Error('Elegí el lado que vas a evaluar.');
+}
+
+function selectedSides(context){return context.side==='AMBOS'?['izq','der']:[context.side];}
+
+export function crearEntradaRULADirecta(angles,context){
+  validateContext(context);
+  const sides=selectedSides(context),values={};
+  for(const side of sides){
+    for(const segment of ['ua','antebrazo','muneca'])values[poseKey(side,segment)]=angleFor(angles,poseKey(side,segment));
+  }
+  if(sides.length===1){
+    const source=sides[0],target=source==='izq'?'der':'izq';
+    for(const segment of ['ua','antebrazo','muneca'])values[poseKey(target,segment)]=values[poseKey(source,segment)];
+  }
+  values['rula.cuello.angulo']=angleFor(angles,'rula.cuello.angulo');
+  values['rula.tronco.angulo']=angleFor(angles,'rula.tronco.angulo');
+  const activity=context.activity;
+  for(const side of ['izq','der']){
+    Object.assign(values,{
+      [`rula.ua.${side}.sentido`]:context.armSense,
+      [`rula.ua.${side}.hombroElevado`]:false,
+      [`rula.ua.${side}.abduccion`]:false,
+      [`rula.ua.${side}.apoyo`]:false,
+      [`rula.antebrazo.${side}.posicion`]:'NEUTRA',
+      [`rula.muneca.${side}.desviacion`]:'NINGUNA',
+      [`rula.giroMuneca.${side}`]:'MEDIA',
+      [`rula.actividad.estatica`]:activity==='ESTATICA',
+      [`rula.actividad.repetitiva`]:activity==='REPETITIVA',
+      [`rula.fuerza`]:toRulaForce(context.force,activity),
+    });
+  }
+  Object.assign(values,{
+    'rula.cuello.sentido':'FLEXION','rula.cuello.rotacion':false,'rula.cuello.lateral':false,
+    'rula.tronco.sentido':'FLEXION','rula.tronco.rotacion':false,'rula.tronco.lateral':false,
+    'rula.piernas':toRulaLegs(context.legs),
+  });
+  const observaciones=Object.fromEntries(REQUISITOS_RULA_OBSERVACION.map(req=>[req.key,{valor:values[req.key]}]));
+  const transformed=transformarEntradaObservacionalRULA(observaciones);
+  return {entrada:transformed.entradaRULA,observaciones:values,entradaMotor:transformed.entradaRULA,ladosEvaluados:sides,ladoDuplicado:sides.length===1?(sides[0]==='izq'?'der':'izq'):null};
+}
+
+export function calcularREBADirecto(angles,context){
+  validateContext(context);
+  const sides=selectedSides(context), candidates=sides.map(side=>{
+    const arm=angleFor(angles,poseKey(side,'ua'));
+    const entrada={
+      neckAngulo:angleFor(angles,'rula.cuello.angulo'),neckSentido:'FLEXION',neckRotacion:false,neckLateral:false,
+      trunkAngulo:angleFor(angles,'rula.tronco.angulo'),trunkSentido:'FLEXION',trunkRotacion:false,trunkLateral:false,
+      legsApoyo:toRebaLegs(context.legs),legsFlexion:'NINGUNA',
+      upperArmAngulo:arm,upperArmSentido:context.armSense,upperArmHombroElevado:false,upperArmAbduccion:false,upperArmApoyo:false,
+      lowerArmAngulo:angleFor(angles,poseKey(side,'antebrazo')),wristAngulo:angleFor(angles,poseKey(side,'muneca')),wristDesviacion:'NINGUNA',
+      cargaKg:toRebaForce(context.force),cargaBrusca:false,acoplamiento:context.coupling,
+      actividad:{estatica:context.activity==='ESTATICA',repetitiva:context.activity==='REPETITIVA',cambiosRapidos:false},
+    };
+    return {lado:side,entrada,resultado:calcularREBA(entrada)};
+  });
+  candidates.sort((a,b)=>b.resultado.valorPrincipal-a.resultado.valorPrincipal);
+  return {...candidates[0],ladosEvaluados:sides,candidatos:candidates};
+}
+
+export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,resultado){
+  const origenContexto='OBSERVACION_CONFIRMADA';
+  const origenAngulo='ESTIMACION_2D_USADA_EN_EVALUACION';
+  const out=[];
+  const push=(variable,nombre,valor,unidad,origen=origenContexto,medicion=null)=>out.push({metodo,variable,nombre,valor,unidad,origen,confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:[evidenciaId],medicion});
+  const sides=metodo==='REBA'?(context.side==='AMBOS'?['izq','der']:[resultado.lado]):selectedSides(context);
+  const angleKeys=metodo==='RULA'?['rula.cuello.angulo','rula.tronco.angulo',...sides.flatMap(side=>[poseKey(side,'ua'),poseKey(side,'antebrazo'),poseKey(side,'muneca')])]:['rula.cuello.angulo','rula.tronco.angulo',...sides.flatMap(side=>[poseKey(side,'ua'),poseKey(side,'antebrazo'),poseKey(side,'muneca')])];
+  for(const sourceKey of angleKeys){
+    const item=angles[sourceKey];
+    if(!item)continue;
+    const med={modo:'POSE_LANDMARKER_2D',metodoEstimacion:item.metodo,versionMetodo:item.versionMetodo,angulo:Number(item.valor),unidad:item.unidad,evidenciaId,landmarks:item.landmarks,visibilidadMinima:item.visibilidadMinima,interpretacion:item.interpretacion,confirmadaEnCalculo:true};
+    const variable=metodo==='REBA'?sourceKey.replace(/^rula\.cuello\./,'reba.cuello.').replace(/^rula\.tronco\./,'reba.tronco.').replace(/^rula\.ua\./,'reba.brazoSuperior.').replace(/^rula\.antebrazo\./,'reba.antebrazo.').replace(/^rula\.muneca\./,'reba.muneca.'):sourceKey;
+    push(variable,variable,Number(item.valor),'°',origenAngulo,med);
+  }
+  for(const [key,value] of Object.entries(context))push('contexto.'+key,key,value,'categoría');
+  return out;
+}

@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { crearAccionCorrectiva, actualizarAccionCorrectiva, validarAccionCorrectiva } from '../app/accionCorrectiva.js';
+import { registrarEvaluacion, compararSnapshotsEvaluacion, validarTrazabilidadLongitudinal } from '../app/modules/evaluaciones.js';
+import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
+import { generarInformeTecnicoHTML } from '../app/informeTecnico.js';
+import { FakeIndexedDB } from './helpers/fake-indexeddb.mjs';
+
+function snapshot(value=6,metadata={}){
+  return {metodo:{id:'REBA',nombre:'REBA'},fecha:'2026-10-01T12:00:00.000Z',entrada:{tronco:30},resultado:{valorPrincipal:value,nivelRiesgo:'medio',detalle:{scoreA:4}},metadata};
+}
+
+test('registra dos ejecuciones idénticas como eventos fechados e independientes y compara snapshots',()=>{
+  const state={id:'case-longitudinal',resultados:[],accionesCorrectivas:[]};let id=0,day=0;
+  const options={idFactory:()=>`eval-${++id}`,now:()=>`2026-10-0${++day}T12:00:00.000Z`};
+  const base=registrarEvaluacion(state,snapshot(),{},options).evaluacion;
+  const action=crearAccionCorrectiva({casoId:state.id,descripcion:'Elevar el soporte de la cesta',evaluacionBaseId:base.id,metodoBaseId:'REBA',evidencias:['ev-e1']},{idFactory:()=> 'action-1',now:()=> '2026-10-02T10:00:00.000Z'});
+  state.accionesCorrectivas.push(action);
+  const reevaluation=registrarEvaluacion(state,snapshot(),{evaluacionBaseId:base.id,accionCorrectivaId:action.id},options).evaluacion;
+  assert.equal(state.resultados.length,2);
+  assert.notEqual(base.id,reevaluation.id);
+  assert.notEqual(base.fecha,reevaluation.fecha);
+  assert.equal(reevaluation.metadata.evaluacionBaseId,base.id);
+  assert.equal(reevaluation.metadata.accionCorrectivaId,action.id);
+  assert.deepEqual(compararSnapshotsEvaluacion(base,reevaluation),{
+    comparable:true,metodo:'REBA',valorBase:6,valorPosterior:6,diferencia:0,motivo:null,
+  });
+  assert.equal(compararSnapshotsEvaluacion(base,{...reevaluation,metodo:{id:'RULA'}}).comparable,false);
+});
+
+test('las acciones correctivas conservan fecha, responsable, vencimiento y estado validado',()=>{
+  const action=crearAccionCorrectiva({descripcion:'Ajustar la altura del equipo',responsable:'Higiene y Seguridad',fechaRegistro:'2026-10-02',fechaCompromiso:'2026-11-01',evaluacionBaseId:'eval-base'},{idFactory:()=> 'action-1',now:()=> '2026-10-02T12:00:00.000Z'});
+  assert.equal(validarAccionCorrectiva(action).valida,true);
+  const updated=actualizarAccionCorrectiva(action,{estado:'IMPLEMENTADA',fechaImplementacion:'2026-10-28'},{now:()=> '2026-10-28T09:00:00.000Z'});
+  assert.equal(updated.evaluacionBaseId,'eval-base');
+  assert.equal(updated.fechaRegistro,'2026-10-02');
+  assert.equal(updated.fechaImplementacion,'2026-10-28');
+  assert.equal(updated.estado,'IMPLEMENTADA');
+  assert.throws(()=>actualizarAccionCorrectiva(action,{estado:'LISTA' }),/Estado de acción no reconocido/);
+});
+
+test('persiste fotos, posturas, acción y evaluaciones; abrir recupera todo y las escrituras no alteran historia',async()=>{
+  const idb=new FakeIndexedDB(),store=crearPersistenciaCaso({indexedDB:idb,localStorage:null});
+  const photo=new Blob(['foto-E1-original'],{type:'image/jpeg'});
+  const state={
+    id:'case-longitudinal',caso:'Seguimiento E1/E2',tarea:'Manipulación',creadoEn:'2026-10-01T00:00:00.000Z',actualizadoEn:'2026-10-01T00:00:00.000Z',
+    evidencias:[{id:'ev-e1',descripcion:'E1',tipo:'Fotografía',archivoNombre:'E1.jpg',archivoSize:photo.size,mime:photo.type,archivoOriginal:photo,archivoPreparado:photo}],
+    posturasConfirmadas:[{id:'post-e1',evidenciaId:'ev-e1',estado:'CONFIRMADA'}],datos:[{id:'dato-1',metodo:'REBA',valor:30,confirmado:true,evidencias:['ev-e1'],posturaId:'post-e1'}],
+    resultados:[{...snapshot(6,{evidenciaId:'ev-e1',evidenciaIds:['ev-e1'],posturaId:'post-e1',posturaIds:['post-e1'],datosConfirmados:[{evidencias:['ev-e1'],posturaId:'post-e1'}]}),id:'eval-base'}],
+    accionesCorrectivas:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],intentosNIOSH:[],estimacionesPosturales:[],exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],
+  };
+  await store.saveCase(state);
+  const action=crearAccionCorrectiva({casoId:state.id,descripcion:'Modificar soporte de la cesta',responsable:'Responsable del área',fechaRegistro:'2026-10-10',fechaCompromiso:'2026-10-20',fechaImplementacion:'2026-10-20',estado:'IMPLEMENTADA',evaluacionBaseId:'eval-base',metodoBaseId:'REBA',evidencias:['ev-e1']},{idFactory:()=> 'action-1',now:()=> '2026-10-10T10:00:00.000Z'});
+  state.accionesCorrectivas.push(action);
+  const retest=registrarEvaluacion(state,snapshot(4,{evidenciaId:'ev-e1',evidenciaIds:['ev-e1'],posturaId:'post-e1',posturaIds:['post-e1'],datosConfirmados:[{evidencias:['ev-e1'],posturaId:'post-e1'}]}),{evaluacionBaseId:'eval-base',accionCorrectivaId:action.id},{idFactory:()=> 'eval-after',now:()=> '2026-10-21T10:00:00.000Z'}).evaluacion;
+  await store.saveCase(state);
+
+  const reopened=await crearPersistenciaCaso({indexedDB:idb,localStorage:null}).openCase(state.id);
+  assert.equal(reopened.state.resultados.length,2);
+  assert.equal(reopened.state.resultados[0].id,'eval-base');
+  assert.equal(reopened.state.resultados[1].id,'eval-after');
+  assert.equal(reopened.state.resultados[1].metadata.accionCorrectivaId,'action-1');
+  assert.equal(reopened.state.accionesCorrectivas[0].estado,'IMPLEMENTADA');
+  assert.equal(await reopened.assets[0].original.text(),'foto-E1-original');
+
+  const changed=structuredClone(reopened.state);
+  changed.resultados[0].resultado.valorPrincipal=1;
+  await assert.rejects(store.saveCase({...changed,evidencias:reopened.state.evidencias.map(item=>({...item,archivoOriginal:photo,archivoPreparado:photo}))}),/historial de evaluaciones es inmutable/);
+  const missingEvidence=structuredClone(reopened.state);missingEvidence.evidencias=[];
+  await assert.rejects(store.saveCase(missingEvidence),/falta el archivo original|refiere a .*evidencia/);
+  const missingPhoto={...reopened.state,evidencias:reopened.state.evidencias.map(({archivoOriginal,archivoPreparado,...item})=>item)};
+  await assert.rejects(store.saveCase(missingPhoto),/falta el archivo original/);
+  assert.equal((await store.openCase(state.id)).state.resultados[0].resultado.valorPrincipal,6);
+  assert.equal(retest.id,'eval-after');
+});
+
+test('la validación longitudinal rechaza una reevaluación con una referencia rota',()=>{
+  const base={id:'c1',evidencias:[{id:'ev1'}],posturasConfirmadas:[{id:'p1',evidenciaId:'ev1'}],resultados:[{id:'eval1',metodo:{id:'REBA'},metadata:{evidenciaId:'ev1',posturaId:'p1'}}],accionesCorrectivas:[]};
+  const broken=structuredClone(base);broken.evidencias=[];
+  assert.throws(()=>validarTrazabilidadLongitudinal(base,broken),/refiere a la evidencia/);
+});
+
+test('flujo inicial, acción correctiva, reevaluación e informe conserva snapshots y vínculos',async()=>{
+  const store=crearPersistenciaCaso({indexedDB:new FakeIndexedDB(),localStorage:null});
+  const photo=new Blob(['E1 evidence bytes'],{type:'image/jpeg'});
+  const state={
+    id:'case-follow-up',caso:'Prueba longitudinal',tarea:'Manipulación manual',contexto:'Caso automatizado',
+    evidencias:[{id:'ev-e1',descripcion:'E1 — postura inicial',tipo:'Fotografía',archivoNombre:'E1.jpg',archivoSize:photo.size,mime:photo.type,archivoOriginal:photo,archivoPreparado:photo}],
+    posturasConfirmadas:[{id:'post-e1',evidenciaId:'ev-e1',descripcion:'Postura inicial',estado:'CONFIRMADA'}],
+    datos:[],resultados:[],accionesCorrectivas:[],estimacionesPosturales:[],intentosNIOSH:[],observaciones:[],exposiciones:[],factores:[],medidas:[],seguimiento:[],
+  };
+  const base=registrarEvaluacion(state,snapshot(8,{evidenciaId:'ev-e1',evidenciaIds:['ev-e1'],posturaId:'post-e1',posturaIds:['post-e1'],datosConfirmados:[{variable:'tronco',valor:35,unidad:'°'}]}),{},
+    {idFactory:()=> 'eval-inicial',now:()=> '2026-10-01T12:00:00.000Z'}).evaluacion;
+  const action=crearAccionCorrectiva({casoId:state.id,descripcion:'Elevar la ubicación de la cesta',responsable:'Higiene y Seguridad',fechaRegistro:'2026-10-02',fechaCompromiso:'2026-10-20',evaluacionBaseId:base.id,metodoBaseId:'REBA',evidencias:['ev-e1']},
+    {idFactory:()=> 'action-1',now:()=> '2026-10-02T09:00:00.000Z'});
+  state.accionesCorrectivas.push(actualizarAccionCorrectiva(action,{estado:'IMPLEMENTADA',fechaImplementacion:'2026-10-18'},
+    {now:()=> '2026-10-18T09:00:00.000Z'}));
+  registrarEvaluacion(state,snapshot(4,{evidenciaId:'ev-e1',evidenciaIds:['ev-e1'],posturaId:'post-e1',posturaIds:['post-e1'],datosConfirmados:[{variable:'tronco',valor:12,unidad:'°'}]}),
+    {evaluacionBaseId:base.id,accionCorrectivaId:action.id},
+    {idFactory:()=> 'eval-posterior',now:()=> '2026-10-21T12:00:00.000Z'});
+  await store.saveCase(state);
+
+  const reopened=await store.openCase(state.id);
+  const report=generarInformeTecnicoHTML(reopened.state);
+  assert.equal(reopened.state.resultados.length,2);
+  assert.deepEqual(reopened.state.resultados.map(item=>item.id),['eval-inicial','eval-posterior']);
+  assert.equal(reopened.state.resultados[1].metadata.evaluacionBaseId,'eval-inicial');
+  assert.equal(reopened.state.resultados[1].metadata.accionCorrectivaId,'action-1');
+  assert.equal(reopened.state.accionesCorrectivas[0].historial.at(-1).estado,'IMPLEMENTADA');
+  assert.equal(await reopened.assets[0].original.text(),'E1 evidence bytes');
+  assert.match(report,/resultado base 8 → reevaluación 4/);
+  assert.match(report,/Elevar la ubicación de la cesta/);
+  assert.match(report,/2026-10-01T12:00:00.000Z/);
+  assert.match(report,/2026-10-21T12:00:00.000Z/);
+  assert.equal(reopened.state.resultados[0].resultado.valorPrincipal,8,'el resultado inicial sigue intacto');
+});

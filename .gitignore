@@ -1,0 +1,11 @@
+.vercel
+.env*
+
+# Local secrets and workspace backup material
+.env.local
+.codex-backups/
+_archivo_limpieza_temporal/
+**/*backup*/
+**/*backups*/
+**/backup/
+**/backups/
