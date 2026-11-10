@@ -108,7 +108,11 @@ test('flujo inicial, acción correctiva, reevaluación e informe conserva snapsh
   assert.equal(reopened.state.resultados[1].metadata.accionCorrectivaId,'action-1');
   assert.equal(reopened.state.accionesCorrectivas[0].historial.at(-1).estado,'IMPLEMENTADA');
   assert.equal(await reopened.assets[0].original.text(),'E1 evidence bytes');
-  assert.match(report,/resultado base 8 → reevaluación 4/);
+  assert.match(report,/Ciclo preventivo/);
+  assert.match(report,/Antes:<\/b> 8\/15 · medio/);
+  assert.match(report,/Después:<\/b> 4\/15 · medio/);
+  assert.match(report,/Reducción de puntaje: -4\.00/);
+  assert.match(report,/responsable: Higiene y Seguridad; estado: IMPLEMENTADA/);
   assert.match(report,/Elevar la ubicación de la cesta/);
   assert.match(report,/2026-10-01T12:00:00.000Z/);
   assert.match(report,/2026-10-21T12:00:00.000Z/);

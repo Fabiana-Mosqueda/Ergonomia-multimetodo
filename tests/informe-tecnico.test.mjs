@@ -124,8 +124,11 @@ test('el informe compara snapshots vinculados e incluye acción sin recalcular r
   assert.match(html,/Acciones correctivas/);
   assert.match(html,/Comparación antes\/después/);
   assert.match(html,/Elevar la cesta/);
-  assert.match(html,/resultado base 8 → reevaluación 5/);
-  assert.match(html,/diferencia aritmética -3/);
+  assert.match(html,/Ciclo preventivo/);
+  assert.match(html,/Antes:<\/b> 8\/15/);
+  assert.match(html,/Después:<\/b> 5\/15/);
+  assert.match(html,/Reducción de puntaje: -3\.00/);
+  assert.match(html,/responsable: Área; estado: IMPLEMENTADA/);
   assert.match(html,/eval-1/);
   assert.match(html,/eval-2/);
   assert.deepEqual(state.resultados,before,'el informe solo usa snapshots existentes y no los recalcula ni muta');

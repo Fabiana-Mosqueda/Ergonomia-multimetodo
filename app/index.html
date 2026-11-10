@@ -16,7 +16,7 @@ button{border:0;border-radius:8px;padding:9px 13px;cursor:pointer;background:#18
 button.secondary{background:#e9edf2;color:#18212b}.row{display:flex;gap:8px;flex-wrap:wrap}
 .item{border:1px solid #e0e5eb;border-radius:10px;padding:12px;margin-top:9px}.danger{background:#fee2e2;color:#991b1b}
 .badge{display:inline-block;padding:3px 7px;border-radius:999px;font-size:12px;font-weight:700}
-.propuesta{background:#dbeafe}.confirmado{background:#dcfce7}.pendiente{background:#fef3c7}.nd{background:#eee}.seguridad{background:#fee2e2}
+.propuesta{background:#dbeafe}.confirmado{background:#dcfce7}.evaluado{background:#e0f2fe;color:#075985}.pendiente{background:#fef3c7}.nd{background:#eee}.seguridad{background:#fee2e2}
 .result{border-left:4px solid #18212b;padding:12px;background:#f8fafc}
 small{color:#5d6975}
 .ai-box{border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin-top:14px;background:#f8fafc}
@@ -383,7 +383,7 @@ import {contarResumenCierre} from './resumenCierre.js';
 import {reconciliarResultadoIA} from './modules/reconciliacionIA.js';
 import {calcularRULA,crearSnapshot as snapshotRULA} from './modules/rula.js';
 import {transformarEntradaObservacionalRULA} from './rulaDatos.js';
-import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH} from './directMethodEvaluation.js';
+import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo} from './directMethodEvaluation.js';
 import {calcularREBA,crearSnapshot as snapshotREBA} from './modules/reba.js';
 import {calcularNIOSH,crearSnapshot as snapshotNIOSH} from './modules/niosh.js';
 import {normalizarFotoEntrada} from './modules/heicPhoto.js';
@@ -419,7 +419,7 @@ $('factor886').innerHTML=PROTOCOLO_886.map(f=>'<option value="'+f.codigo+'">'+f.
 $('correctiveActionState').innerHTML=ESTADOS_ACCION.map(estado=>'<option value="'+estado+'">'+estado.replaceAll('_',' ')+'</option>').join('');
 $('correctiveActionDate').value=new Date().toISOString().slice(0,10);
 
-function badge(s){s=String(s||'');let c=s.includes('CONFIRMADO')?'confirmado':s.includes('PENDIENTE')?'pendiente':s.includes('NO DETERMINABLE')?'nd':s.includes('SEGURIDAD')?'seguridad':'propuesta';return '<span class="badge '+c+'">'+s+'</span>'}
+function badge(s){s=String(s||'');let c=s.includes('CONFIRMADO')?'confirmado':s.includes('EVALUADO')?'evaluado':s.includes('PENDIENTE')?'pendiente':s.includes('NO DETERMINABLE')?'nd':s.includes('SEGURIDAD')?'seguridad':'propuesta';return '<span class="badge '+c+'">'+s+'</span>'}
 function renderInformePreliminar(){
  const box=$('preliminar');
  const corridas=Array.isArray(state.corridasIA)?state.corridasIA:[];
@@ -701,8 +701,24 @@ function renderAplicabilidad(){
  const adaptado=adaptarDatosNIOSHParaAplicabilidad(datos);
  const datosAplicabilidad={...datos,...adaptado.datos,...marcadoresREBAAplicabilidad(datosMetodo('REBA'))};
  const res=evaluarAplicabilidad({factores:state.factores,datos:datosAplicabilidad,condiciones:adaptado.condiciones});
- panel.innerHTML=res.map(r=>'<div class="item"><b>'+r.nombre+'</b> — '+badge(r.estado)+'<br><small>'+r.motivo+'</small>'+((r.datosFaltantes||[]).length?'<br><small><b>Datos faltantes:</b> '+r.datosFaltantes.join(', ')+'</small>':'')+'</div>').join('');
+ const evaluaciones=Array.isArray(state.resultados)?state.resultados:[];
+ const evaluacionPorMetodo=new Map(evaluaciones.map(item=>[item.metodo?.id||item.metodo,item]));
+ const actualizados=res.map(item=>{
+  const key=item.metodo==='NIOSH'?'NIOSH_LEVANTAMIENTO':item.metodo,saved=evaluacionPorMetodo.get(key);
+  if(!saved)return item;
+  return {...item,estado:'EVALUADO',motivo:'Evaluación '+key+' calculada y guardada. '+etiquetaPuntajeEvaluacion(saved)+' · '+etiquetaRiesgoEvaluacion(saved)+'.',datosFaltantes:[],evaluacionId:saved.id||null};
+ });
+ panel.innerHTML=actualizados.map(r=>'<div class="item"><b>'+r.nombre+'</b> — '+badge(r.estado)+'<br><small>'+r.motivo+'</small>'+((r.datosFaltantes||[]).length?'<br><small><b>Datos faltantes:</b> '+r.datosFaltantes.join(', ')+'</small>':'')+'</div>').join('');
  const norm=$('normativeList'); if(norm)norm.innerHTML=CATALOGO_NORMATIVO.map(n=>'<div style="margin:7px 0"><b>'+n.titulo+'</b> <small>['+n.tipo+' · '+n.version+']</small><br><small>'+n.rol+'</small></div>').join('');
+}
+function registrarDatosDirectosConfirmados(metodo,values,evidenciaId){
+ if(!Array.isArray(state.datos))state.datos=[];
+ for(const [variable,raw] of Object.entries(values||{})){
+  const valor=raw&&typeof raw==='object'&&Object.prototype.hasOwnProperty.call(raw,'valor')?raw.valor:raw;
+  const existente=state.datos.find(item=>item.metodo===metodo&&item.variable===variable&&(evidenciaId?(Array.isArray(item.evidencias)&&item.evidencias.includes(evidenciaId)):!(item.evidencias||[]).length));
+  const dato={id:existente?.id||crypto.randomUUID(),metodo,variable,nombre:variable,valor,unidad:variable.toLowerCase().includes('angulo')?'°':'',origen:'OBSERVACION_CONFIRMADA',confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:evidenciaId?[evidenciaId]:[],fecha:new Date().toISOString()};
+  if(existente)Object.assign(existente,dato);else state.datos.push(dato);
+ }
 }
 function registrarEdicionClasificacionIA(observacion,nuevaClasificacion){
  if(!observacion||observacion.clasificacion===nuevaClasificacion)return false;
@@ -738,10 +754,9 @@ function actualizarReferenciasTrasEliminarEvidencia(registros,id,idsVigentes,esP
 }
 function etiquetaEvaluacion(evaluacion,index){
  const method=evaluacion.metodo?.nombre||evaluacion.metodo?.id||'Método';
- const value=evaluacion.resultado?.valorPrincipal??evaluacion.resultado?.detalle?.LI??evaluacion.resultado?.valor;
- const score=value===undefined||value===null?'resultado no disponible':'resultado '+value;
+ const score=etiquetaPuntajeEvaluacion(evaluacion),risk=etiquetaRiesgoEvaluacion(evaluacion);
  const evidence=evaluacion.metadata?.evidenciaId||evaluacion.metadata?.evidenciaIds?.join(', ')||'sin evidencia asociada';
- return method+' · '+score+' · '+(evaluacion.fecha||'fecha histórica no registrada')+' · '+evidence+' · ID '+idEvaluacion(evaluacion,index,state.id);
+ return method+' — '+score+' ('+risk+') · '+(evaluacion.fecha||'fecha histórica no registrada')+' · '+evidence+' · ID '+idEvaluacion(evaluacion,index,state.id);
 }
 function renderSeguimientoLongitudinal(){
  const baseSelect=$('longitudinalBaseSelect'),actionSelect=$('longitudinalActionSelect');
@@ -763,8 +778,9 @@ function renderSeguimientoLongitudinal(){
  $('evaluationComparison').innerHTML=linked.length?linked.map(({item,index,baseId})=>{
    const base=byId.get(baseId),comparison=compararSnapshotsEvaluacion(base?.item,item);
    const action=actions.find(entry=>entry.id===item.metadata?.accionCorrectivaId);
-   const score=comparison.comparable?'base '+comparison.valorBase+' → reevaluación '+comparison.valorPosterior+' · diferencia aritmética '+(comparison.diferencia>0?'+':'')+comparison.diferencia:'comparación numérica no disponible ('+(comparison.motivo||'evaluación base no encontrada')+')';
-   return '<div class="item"><b>'+(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b><br><small>'+(base?'Base: '+escaparHTML(etiquetaEvaluacion(base.item,base.index)):'Base no encontrada: '+escaparHTML(baseId))+'</small><br><small>Reevaluación: '+escaparHTML(etiquetaEvaluacion(item,index))+'</small><br><small>'+escaparHTML(score)+' · acción: '+escaparHTML(action?.descripcion||'no vinculada')+'</small></div>';
+   const change=comparison.comparable?compararEtiquetaRiesgo(base?.item,item):null;
+   const score=comparison.comparable?'Puntaje/LI: '+comparison.valorBase+' → '+comparison.valorPosterior+' · '+change.tendencia:'comparación numérica no disponible ('+(comparison.motivo||'evaluación base no encontrada')+')';
+   return '<article class="item"><b>Ciclo preventivo · '+(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b><p><b>Antes:</b> '+(base?escaparHTML(etiquetaPuntajeEvaluacion(base.item)+' · '+etiquetaRiesgoEvaluacion(base.item)):'Evaluación base no encontrada: '+escaparHTML(baseId))+'</p><p><b>Acción:</b> '+escaparHTML(action?.descripcion||'no vinculada')+' · responsable: '+escaparHTML(action?.responsable||'no informado')+' · estado: '+escaparHTML(String(action?.estado||'no informado').replaceAll('_',' '))+'</p><p><b>Después:</b> '+escaparHTML(etiquetaPuntajeEvaluacion(item)+' · '+etiquetaRiesgoEvaluacion(item))+'</p><small>'+escaparHTML(score)+'</small></article>';
  }).join(''):'<small>No hay reevaluaciones vinculadas. Para iniciar seguimiento, elegí una evaluación base, registrá la acción y vinculá la próxima ejecución.</small>';
  document.querySelectorAll('[data-corrective-action-status]').forEach(element=>element.onchange=async()=>{
    const index=state.accionesCorrectivas.findIndex(action=>action.id===element.dataset.correctiveActionStatus);
@@ -1048,6 +1064,7 @@ async function calcularMetodoDirecto(metodo){
    metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.']};
    const check=document.querySelector('.metodo[value="RULA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotRULA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('RULA'));
+   registrarDatosDirectosConfirmados('RULA',datosObservacionales,evidenciaId);confirmarPropuestasDelMetodo(state,'RULA');
   }else{
    const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado=direct.resultado;
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context);
@@ -1057,6 +1074,7 @@ async function calcularMetodoDirecto(metodo){
    metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.','La categoría 2–10 kg usa 6 kg como valor representativo del intervalo REBA.']};
    const check=document.querySelector('.metodo[value="REBA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotREBA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('REBA'));
+   registrarDatosDirectosConfirmados('REBA',datosObservacionales,evidenciaId);confirmarPropuestasDelMetodo(state,'REBA');
   }
   render();
   seleccionarUltimaEvaluacionComoBase();
@@ -1976,6 +1994,12 @@ $('directCalcNiosh').onclick=async()=>{
    render();if(!await guardarBorradorAhora())status.textContent='El intento quedó visible, pero no se confirmó su guardado local.';else status.textContent='El intento no aplicable quedó guardado para trazabilidad.';
    return;
   }
+  const nioshData={
+   'niosh.H':entrada.H,'niosh.V':entrada.V,'niosh.D':entrada.D,'niosh.A':entrada.A,'niosh.F':entrada.F,
+   'niosh.peso_carga':entrada.load,'niosh.duracion':entrada.duration,'niosh.acoplamiento':entrada.coupling,
+   'niosh.una_mano':entrada.unaMano,'niosh.sentado_arrodillado':entrada.sentadoArrodillado,'niosh.carga_inestable':entrada.cargaInestable,
+  };
+  registrarDatosDirectosConfirmados('NIOSH',nioshData,evidenciaId);confirmarPropuestasDelMetodo(state,'NIOSH');
   render();seleccionarUltimaEvaluacionComoBase();
   status.textContent='NIOSH calculado y guardado. LPR/RWL: '+formatearNIOSH(resultado.detalle.RWL)+' kg · LI: '+formatearNIOSH(resultado.detalle.LI)+' · '+categoriaRiesgoNIOSH(resultado.detalle.LI)+'.';
   if(!await guardarBorradorAhora())status.textContent+=' No se confirmó el guardado local; revisá la persistencia.';

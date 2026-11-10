@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crearEntradaRULADirecta, calcularREBADirecto, crearEntradaNIOSHDirecta, datosObservacionalesDirectos, normalizarSnapshotEvaluacionDirecta, categoriaRiesgoNIOSH, formatearNIOSH } from '../app/directMethodEvaluation.js';
+import { crearEntradaRULADirecta, calcularREBADirecto, crearEntradaNIOSHDirecta, datosObservacionalesDirectos, normalizarSnapshotEvaluacionDirecta, categoriaRiesgoNIOSH, formatearNIOSH, confirmarPropuestasDelMetodo, etiquetaPuntajeEvaluacion, etiquetaRiesgoEvaluacion, compararEtiquetaRiesgo } from '../app/directMethodEvaluation.js';
 import { calcularRULA } from '../app/modules/rula.js';
 import { calcularNIOSH } from '../app/modules/niosh.js';
 
@@ -21,6 +21,32 @@ test('la entrada rápida NIOSH mapea perfiles editables al motor oficial',()=>{
   const task=crearEntradaNIOSHDirecta({load:10,H:40,vertical:'90,55',A:45,frequency:'4|Larga 2-8h',coupling:'Regular'});
   assert.deepEqual([task.load,task.H,task.V,task.D,task.A,task.F,task.duration,task.coupling],[10,40,90,55,45,4,'Larga 2-8h','Regular']);
   assert.equal(calcularNIOSH(task).metodo.id,'NIOSH_LEVANTAMIENTO');
+});
+
+test('confirma solo observaciones y factores pendientes vinculados al método calculado',()=>{
+  const state={observaciones:[
+    {id:'o1',metodosRelacionados:['RULA'],clasificacion:'ESTIMADO',estadoValidacion:'PENDIENTE'},
+    {id:'o2',metodosRelacionados:['NIOSH'],clasificacion:'OBSERVADO',estadoValidacion:'PENDIENTE'},
+    {id:'o3',metodosRelacionados:['RULA'],clasificacion:'NO_DETERMINABLE',estadoValidacion:'PENDIENTE'},
+  ],factores:[{codigo:'F',estado:'PROPUESTA IA'},{codigo:'A',estado:'PROPUESTA IA'}]};
+  const result=confirmarPropuestasDelMetodo(state,'RULA');
+  assert.deepEqual(result,{observaciones:1,factores:1});
+  assert.equal(state.observaciones[0].clasificacion,'OBSERVADO');
+  assert.equal(state.observaciones[0].estadoValidacion,'CONFIRMADO');
+  assert.equal(state.observaciones[1].estadoValidacion,'PENDIENTE');
+  assert.equal(state.observaciones[2].estadoValidacion,'PENDIENTE');
+  assert.equal(state.factores[0].estado,'CONFIRMADO POR PROFESIONAL');
+  assert.equal(state.factores[1].estado,'PROPUESTA IA');
+});
+
+test('etiqueta puntaje y cambio de riesgo legibles para RULA, REBA y NIOSH',()=>{
+  const before={metodo:{id:'NIOSH_LEVANTAMIENTO'},resultado:{valorPrincipal:.8,detalle:{LI:1.2,RWL:10}}};
+  const after={metodo:{id:'NIOSH_LEVANTAMIENTO'},resultado:{valorPrincipal:.4,detalle:{LI:.4,RWL:20}}};
+  assert.equal(etiquetaPuntajeEvaluacion(before),'LPR 10.00 kg · LI 1.20');
+  assert.equal(etiquetaRiesgoEvaluacion(before),'Riesgo moderado — requiere rediseño');
+  assert.match(compararEtiquetaRiesgo(before,after).tendencia,/Reducción de LI: -0.80 · riesgo Riesgo moderado — requiere rediseño → Riesgo bajo\/aceptable/);
+  assert.equal(etiquetaPuntajeEvaluacion({metodo:{id:'REBA'},resultado:{valorPrincipal:4}}),'4/15');
+  assert.equal(etiquetaPuntajeEvaluacion({metodo:{id:'RULA'},resultado:{valorPrincipal:3}}),'3/7');
 });
 
 test('normaliza todos los arreglos del snapshot directo y clasifica el LI con dos decimales',()=>{

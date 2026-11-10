@@ -1,5 +1,61 @@
 import { REQUISITOS_RULA_OBSERVACION, transformarEntradaObservacionalRULA } from './rulaDatos.js';
 import { calcularREBA } from './modules/reba.js';
+import { PROTOCOLO_886 } from './modules/protocolo886.js';
+
+/** Confirma solo propuestas pendientes explícitamente asociadas al método calculado. */
+export function confirmarPropuestasDelMetodo(state,metodo){
+  const method=String(metodo||'').replace('_LEVANTAMIENTO','');
+  const aliases=method==='NIOSH'?['NIOSH','NIOSH_LEVANTAMIENTO']:[method];
+  const relacionados=value=>Array.isArray(value)?aliases.some(alias=>value.includes(alias)):typeof value==='string'&&aliases.includes(value);
+  let observaciones=0,factores=0;
+  for(const item of Array.isArray(state?.observaciones)?state.observaciones:[]){
+    const linked=relacionados(item.metodo)||relacionados(item.metodosRelacionados)||relacionados(item.metodos)||relacionados(item.metodoRelacionado)||relacionados(item.metodoSugerido)||relacionados(item.metodosSugeridos);
+    if(!linked||item.estadoValidacion!=='PENDIENTE'||['NO_DETERMINABLE','NO DETERMINABLE'].includes(item.clasificacion))continue;
+    item.clasificacion='OBSERVADO';item.estadoValidacion='CONFIRMADO';item.confirmado=true;item.confirmadoPor='PROFESIONAL';observaciones++;
+  }
+  for(const item of Array.isArray(state?.factores)?state.factores:[]){
+    const catalog=PROTOCOLO_886.find(entry=>entry.codigo===item.codigo);
+    const linked=relacionados(item.metodosRelacionados)||relacionados(catalog?.metodosRelacionados);
+    if(!linked||!['PROPUESTA IA','PENDIENTE','POTENCIAL_PENDIENTE'].includes(item.estado))continue;
+    item.estado='CONFIRMADO POR PROFESIONAL';item.confirmado=true;item.confirmadoPor='PROFESIONAL';factores++;
+  }
+  return {observaciones,factores};
+}
+
+/** Etiqueta comparable, legible para seguimiento e informes sin recalcular el método. */
+export function etiquetaRiesgoEvaluacion(evaluacion={}){
+  const method=evaluacion.metodo?.id||evaluacion.metodo;
+  const result=evaluacion.resultado||{};
+  if(method==='NIOSH_LEVANTAMIENTO')return categoriaRiesgoNIOSH(result.detalle?.LI??result.valorPrincipal);
+  if(method==='REBA'){
+    if(result.nivelRiesgo)return String(result.nivelRiesgo);
+    const score=Number(result.valorPrincipal??result.valor);
+    if(!Number.isFinite(score))return 'Riesgo no categorizado';
+    return score===1?'Negligible':score<=3?'Bajo':score<=7?'Medio':score<=10?'Alto':'Muy alto';
+  }
+  if(method==='RULA')return String(result.interpretacion?.title||result.nivelAccion||'Riesgo no categorizado');
+  return String(result.nivelRiesgo||result.nivelAccion||'Riesgo no categorizado');
+}
+
+export function etiquetaPuntajeEvaluacion(evaluacion={}){
+  const method=evaluacion.metodo?.id||evaluacion.metodo;
+  const result=evaluacion.resultado||{};
+  if(method==='NIOSH_LEVANTAMIENTO')return 'LPR '+formatearNIOSH(result.detalle?.RWL)+' kg · LI '+formatearNIOSH(result.detalle?.LI??result.valorPrincipal);
+  if(method==='REBA')return String(result.valorPrincipal??result.valor??'—')+'/15';
+  if(method==='RULA')return String(result.valorPrincipal??result.valor??'—')+'/7';
+  return String(result.valorPrincipal??result.valor??'resultado no disponible');
+}
+
+export function compararEtiquetaRiesgo(base,posterior){
+  const before=etiquetaRiesgoEvaluacion(base),after=etiquetaRiesgoEvaluacion(posterior);
+  const scoreBefore=Number(base?.resultado?.detalle?.LI??base?.resultado?.valorPrincipal??base?.resultado?.valor);
+  const scoreAfter=Number(posterior?.resultado?.detalle?.LI??posterior?.resultado?.valorPrincipal??posterior?.resultado?.valor);
+  const niosh=(base?.metodo?.id||base?.metodo)==='NIOSH_LEVANTAMIENTO';
+  const delta=Number.isFinite(scoreBefore)&&Number.isFinite(scoreAfter)?Number((scoreAfter-scoreBefore).toFixed(2)):null;
+  const cambio=before!==after?' · riesgo '+before+' → '+after:'';
+  const tendencia=delta===null?'Variación no disponible':(delta<0?'Reducción':delta>0?'Aumento':'Sin variación')+' de '+(niosh?'LI':'puntaje')+': '+(delta>0?'+':'')+delta.toFixed(2)+cambio;
+  return {antes:before,despues:after,delta,tendencia};
+}
 
 export function crearEntradaNIOSHDirecta(values={}){
   const [V,D]=String(values.vertical||'75,40').split(',').map(Number);
