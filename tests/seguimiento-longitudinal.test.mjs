@@ -4,6 +4,7 @@ import { crearAccionCorrectiva, actualizarAccionCorrectiva, validarAccionCorrect
 import { registrarEvaluacion, compararSnapshotsEvaluacion, validarTrazabilidadLongitudinal } from '../app/modules/evaluaciones.js';
 import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
 import { generarInformeTecnicoHTML } from '../app/informeTecnico.js';
+import { vincularEvaluacionExistente } from '../app/directMethodEvaluation.js';
 import { FakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 
 function snapshot(value=6,metadata={}){
@@ -117,4 +118,20 @@ test('flujo inicial, acción correctiva, reevaluación e informe conserva snapsh
   assert.match(report,/2026-10-01T12:00:00.000Z/);
   assert.match(report,/2026-10-21T12:00:00.000Z/);
   assert.equal(reopened.state.resultados[0].resultado.valorPrincipal,8,'el resultado inicial sigue intacto');
+});
+
+test('el informe renderiza un ciclo vinculado en sección 10 sin modificar snapshots y oculta elementos quitados',()=>{
+  const state={id:'case-linked-from-section-10',caso:'Ciclo preventivo',tarea:'Alcance',evidencias:[],posturasConfirmadas:[],datos:[],observaciones:[],exposiciones:[],factores:[],medidas:[],intentosNIOSH:[],estimacionesPosturales:[],
+    resultados:[
+      {id:'eval-before',metodo:{id:'RULA',nombre:'RULA'},fecha:'2026-11-01',resultado:{valorPrincipal:5,nivelAccion:3,interpretacion:{title:'Nivel 3'},detalle:{}},metadata:{}},
+      {id:'eval-after',metodo:{id:'RULA',nombre:'RULA'},fecha:'2026-11-10',resultado:{valorPrincipal:4,nivelAccion:2,interpretacion:{title:'Nivel 2'},detalle:{}},metadata:{}},
+    ],accionesCorrectivas:[{id:'action-linked',descripcion:'Ajustar altura del puesto',responsable:'Higiene y Seguridad',estado:'IMPLEMENTADA',fechaImplementacion:'2026-11-08',evaluacionBaseId:'eval-before',metodoBaseId:'RULA',evidencias:[]}],vinculosSeguimiento:[]};
+  const snapshots=structuredClone(state.resultados);
+  vincularEvaluacionExistente(state,{evaluacionBaseId:'eval-before',accionCorrectivaId:'action-linked',reevaluacionId:'eval-after'});
+  let report=generarInformeTecnicoHTML(state);
+  assert.match(report,/Ciclo preventivo/);assert.match(report,/Antes:<\/b> 5\/7 · Nivel 3/);assert.match(report,/Después:<\/b> 4\/7 · Nivel 2/);
+  assert.match(report,/Reducción de puntaje: -1\.00/);assert.match(report,/Ajustar altura del puesto/);assert.match(report,/responsable: Higiene y Seguridad; estado: IMPLEMENTADA/);
+  assert.deepEqual(state.resultados,snapshots,'la vinculación no modifica eventos históricos existentes');
+  state.accionesOcultas=['action-linked'];report=generarInformeTecnicoHTML(state);
+  assert.doesNotMatch(report,/Antes:<\/b> 5\/7/);assert.doesNotMatch(report,/Ajustar altura del puesto/);
 });

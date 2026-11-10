@@ -336,6 +336,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 <div class="grid">
   <div><label for="longitudinalBaseSelect">Evaluación base para la acción/reevaluación</label><select id="longitudinalBaseSelect"><option value="">Sin evaluación base</option></select></div>
   <div><label for="longitudinalActionSelect">Acción correctiva relacionada con la reevaluación</label><select id="longitudinalActionSelect"><option value="">Sin acción vinculada</option></select></div>
+  <div><label for="longitudinalReevaluationSelect">Reevaluación (Después)</label><select id="longitudinalReevaluationSelect"><option value="">Seleccioná una reevaluación</option></select></div>
 </div>
 <div class="ai-box">
   <strong>Registrar acción correctiva o preventiva</strong>
@@ -348,6 +349,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
     <div><label for="correctiveActionState">Estado</label><select id="correctiveActionState"></select></div>
   </div>
   <button id="addCorrectiveActionBtn" type="button">Registrar acción para la evaluación base</button>
+  <button id="linkPreventiveCycleBtn" type="button" class="secondary">🔗 Vincular Antes / Acción / Después</button>
 </div>
 <div id="correctiveActionsList"></div>
 <h3>Comparaciones antes/después</h3><div id="evaluationComparison"></div>
@@ -383,7 +385,7 @@ import {contarResumenCierre} from './resumenCierre.js';
 import {reconciliarResultadoIA} from './modules/reconciliacionIA.js';
 import {calcularRULA,crearSnapshot as snapshotRULA} from './modules/rula.js';
 import {transformarEntradaObservacionalRULA} from './rulaDatos.js';
-import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo} from './directMethodEvaluation.js';
+import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
 import {calcularREBA,crearSnapshot as snapshotREBA} from './modules/reba.js';
 import {calcularNIOSH,crearSnapshot as snapshotNIOSH} from './modules/niosh.js';
 import {normalizarFotoEntrada} from './modules/heicPhoto.js';
@@ -405,7 +407,7 @@ import {crearPaqueteCaso,leerPaqueteCaso,duplicarCasoComoNuevo,remapearIdsEviden
 import {datosREBADeEvidencia,buscarDatoREBA} from './modules/rebaPosturas.js';
 import {generarInformeTecnicoHTML,prepararImagenesInforme} from './informeTecnico.js';
 
-const state={id:crypto.randomUUID(),creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
+const state={id:crypto.randomUUID(),creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
 const estimacionPosePendiente=new Map();
 let paqueteImportacionPendiente=null;
@@ -759,47 +761,51 @@ function etiquetaEvaluacion(evaluacion,index){
  return method+' — '+score+' ('+risk+') · '+(evaluacion.fecha||'fecha histórica no registrada')+' · '+evidence+' · ID '+idEvaluacion(evaluacion,index,state.id);
 }
 function renderSeguimientoLongitudinal(){
- const baseSelect=$('longitudinalBaseSelect'),actionSelect=$('longitudinalActionSelect');
- const priorBase=baseSelect.value,priorAction=actionSelect.value;
+ const baseSelect=$('longitudinalBaseSelect'),actionSelect=$('longitudinalActionSelect'),afterSelect=$('longitudinalReevaluationSelect');
+ const priorBase=baseSelect.value,priorAction=actionSelect.value,priorAfter=afterSelect.value;
  const results=Array.isArray(state.resultados)?state.resultados:[],actions=Array.isArray(state.accionesCorrectivas)?state.accionesCorrectivas:[];
- const evaluations=results.map((item,index)=>({item,index,id:idEvaluacion(item,index,state.id)}));
+ const hiddenActions=new Set(Array.isArray(state.accionesOcultas)?state.accionesOcultas:[]),hiddenComparisons=new Set(Array.isArray(state.comparacionesOcultas)?state.comparacionesOcultas:[]);
+ const evaluations=results.map((item,index)=>({item,index,id:idEvaluacion(item,index,state.id),method:item.metodo?.id||item.metodo}));
  baseSelect.innerHTML='<option value="">Sin evaluación base</option>'+evaluations.map(({item,index,id})=>'<option value="'+escaparHTML(id)+'">'+escaparHTML(etiquetaEvaluacion(item,index))+'</option>').join('');
  baseSelect.value=evaluations.some(entry=>entry.id===priorBase)?priorBase:'';
- const selectedAction=actions.find(action=>action.id===priorAction);
- const baseId=baseSelect.value||selectedAction?.evaluacionBaseId||'';
- if(selectedAction?.evaluacionBaseId&&baseSelect.value!==selectedAction.evaluacionBaseId){baseSelect.value=evaluations.some(entry=>entry.id===selectedAction.evaluacionBaseId)?selectedAction.evaluacionBaseId:''}
- const activeBaseId=baseSelect.value;
- const relevantActions=actions.filter(action=>!activeBaseId||!action.evaluacionBaseId||action.evaluacionBaseId===activeBaseId);
+ const baseEntry=evaluations.find(entry=>entry.id===baseSelect.value),activeBaseId=baseEntry?.id||'',activeMethod=baseEntry?.method;
+ const relevantActions=actions.filter(action=>!hiddenActions.has(action.id)&&action.evaluacionBaseId===activeBaseId&&(!action.metodoBaseId||action.metodoBaseId===activeMethod));
  actionSelect.innerHTML='<option value="">Sin acción vinculada</option>'+relevantActions.map(action=>'<option value="'+escaparHTML(action.id)+'">'+escaparHTML(action.descripcion)+' · '+escaparHTML(String(action.estado||'sin estado').replaceAll('_',' '))+'</option>').join('');
- actionSelect.value=relevantActions.some(action=>action.id===priorAction)?priorAction:'';
- $('correctiveActionsList').innerHTML=actions.length?actions.map(action=>'<article class="item"><b>'+escaparHTML(action.descripcion)+'</b><br><small>Base: '+escaparHTML(action.evaluacionBaseId||action.evaluacionId||'no vinculada')+' · registrada: '+escaparHTML(action.fechaRegistro||action.creadoEn||'sin fecha')+' · responsable: '+escaparHTML(action.responsable||'no informado')+' · vencimiento: '+escaparHTML(action.fechaCompromiso||'no informado')+' · implementación: '+escaparHTML(action.fechaImplementacion||'no informada')+'</small><label>Estado de la acción</label><select data-corrective-action-status="'+escaparHTML(action.id)+'">'+ESTADOS_ACCION.map(status=>'<option value="'+status+'" '+(status===action.estado?'selected':'')+'>'+status.replaceAll('_',' ')+'</option>').join('')+'</select></article>').join(''):'<small>Todavía no hay acciones correctivas registradas.</small>';
+ actionSelect.value=relevantActions.some(action=>action.id===priorAction)?priorAction:(relevantActions.at(-1)?.id||'');
+ const reevals=activeBaseId?evaluations.filter(entry=>entry.id!==activeBaseId&&entry.method===activeMethod):[];
+ afterSelect.innerHTML='<option value="">Seleccioná una reevaluación</option>'+reevals.map(({item,index,id})=>'<option value="'+escaparHTML(id)+'">'+escaparHTML(etiquetaEvaluacion(item,index))+'</option>').join('');
+ afterSelect.value=reevals.some(entry=>entry.id===priorAfter)?priorAfter:'';
+ const visibleActions=actions.filter(action=>!hiddenActions.has(action.id));
+ $('correctiveActionsList').innerHTML=visibleActions.length?visibleActions.map(action=>'<article class="item"><b>'+escaparHTML(action.descripcion)+'</b><br><small>Base: '+escaparHTML(action.evaluacionBaseId||action.evaluacionId||'no vinculada')+' · registrada: '+escaparHTML(action.fechaRegistro||action.creadoEn||'sin fecha')+' · responsable: '+escaparHTML(action.responsable||'no informado')+' · vencimiento: '+escaparHTML(action.fechaCompromiso||'no informado')+' · implementación: '+escaparHTML(action.fechaImplementacion||'no informada')+'</small><label>Estado de la acción</label><select data-corrective-action-status="'+escaparHTML(action.id)+'">'+ESTADOS_ACCION.map(status=>'<option value="'+status+'" '+(status===action.estado?'selected':'')+'>'+status.replaceAll('_',' ')+'</option>').join('')+'</select> <button type="button" class="danger" data-hide-corrective-action="'+escaparHTML(action.id)+'">🗑️ Quitar</button></article>').join(''):'<small>Todavía no hay acciones correctivas registradas.</small>';
  const byId=new Map(evaluations.map(entry=>[entry.id,entry]));
- const linked=results.map((item,index)=>({item,index,baseId:item.metadata?.evaluacionBaseId||item.metadata?.reevaluacionDeId})).filter(entry=>entry.baseId);
- $('evaluationComparison').innerHTML=linked.length?linked.map(({item,index,baseId})=>{
-   const base=byId.get(baseId),comparison=compararSnapshotsEvaluacion(base?.item,item);
-   const action=actions.find(entry=>entry.id===item.metadata?.accionCorrectivaId);
+ const linked=results.map((item,index)=>({item,index,id:idEvaluacion(item,index,state.id),link:vinculoSeguimientoParaEvaluacion(state,idEvaluacion(item,index,state.id),item)})).filter(({id,link})=>link&&!hiddenComparisons.has(id)&&!hiddenActions.has(link.accionCorrectivaId));
+ $('evaluationComparison').innerHTML=linked.length?linked.map(({item,index,id,link})=>{
+   const base=byId.get(link.evaluacionBaseId),comparison=compararSnapshotsEvaluacion(base?.item,item);
+   const action=actions.find(entry=>entry.id===link.accionCorrectivaId);
    const change=comparison.comparable?compararEtiquetaRiesgo(base?.item,item):null;
    const score=comparison.comparable?'Puntaje/LI: '+comparison.valorBase+' → '+comparison.valorPosterior+' · '+change.tendencia:'comparación numérica no disponible ('+(comparison.motivo||'evaluación base no encontrada')+')';
-   return '<article class="item"><b>Ciclo preventivo · '+(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b><p><b>Antes:</b> '+(base?escaparHTML(etiquetaPuntajeEvaluacion(base.item)+' · '+etiquetaRiesgoEvaluacion(base.item)):'Evaluación base no encontrada: '+escaparHTML(baseId))+'</p><p><b>Acción:</b> '+escaparHTML(action?.descripcion||'no vinculada')+' · responsable: '+escaparHTML(action?.responsable||'no informado')+' · estado: '+escaparHTML(String(action?.estado||'no informado').replaceAll('_',' '))+'</p><p><b>Después:</b> '+escaparHTML(etiquetaPuntajeEvaluacion(item)+' · '+etiquetaRiesgoEvaluacion(item))+'</p><small>'+escaparHTML(score)+'</small></article>';
- }).join(''):'<small>No hay reevaluaciones vinculadas. Para iniciar seguimiento, elegí una evaluación base, registrá la acción y vinculá la próxima ejecución.</small>';
+   return '<article class="item"><b>Ciclo preventivo · '+(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b><p><b>Antes:</b> '+(base?escaparHTML(etiquetaPuntajeEvaluacion(base.item)+' · '+etiquetaRiesgoEvaluacion(base.item)):'Evaluación base no encontrada: '+escaparHTML(link.evaluacionBaseId))+'</p><p><b>Acción:</b> '+escaparHTML(action?.descripcion||'no vinculada')+' · responsable: '+escaparHTML(action?.responsable||'no informado')+' · estado: '+escaparHTML(String(action?.estado||'no informado').replaceAll('_',' '))+'</p><p><b>Después:</b> '+escaparHTML(etiquetaPuntajeEvaluacion(item)+' · '+etiquetaRiesgoEvaluacion(item))+'</p><small>'+escaparHTML(score)+'</small> <button type="button" class="danger" data-hide-comparison="'+escaparHTML(id)+'">🗑️ Quitar</button></article>';
+ }).join(''):'<small>No hay reevaluaciones vinculadas. Elegí Antes, una acción y Después, y vinculalas desde aquí.</small>';
  document.querySelectorAll('[data-corrective-action-status]').forEach(element=>element.onchange=async()=>{
    const index=state.accionesCorrectivas.findIndex(action=>action.id===element.dataset.correctiveActionStatus);
    if(index<0)return;
    try{state.accionesCorrectivas[index]=actualizarAccionCorrectiva(state.accionesCorrectivas[index],{estado:element.value});render();await guardarBorradorAhora()}
    catch(error){alert('No se actualizó la acción: '+error.message);render()}
  });
+ document.querySelectorAll('[data-hide-corrective-action]').forEach(element=>element.onclick=async()=>{const id=element.dataset.hideCorrectiveAction;if(!Array.isArray(state.accionesOcultas))state.accionesOcultas=[];if(!state.accionesOcultas.includes(id))state.accionesOcultas.push(id);if(!Array.isArray(state.comparacionesOcultas))state.comparacionesOcultas=[];for(const entry of evaluations){if(vinculoSeguimientoParaEvaluacion(state,entry.id,entry.item)?.accionCorrectivaId===id&&!state.comparacionesOcultas.includes(entry.id))state.comparacionesOcultas.push(entry.id)}render();await guardarBorradorAhora()});
+ document.querySelectorAll('[data-hide-comparison]').forEach(element=>element.onclick=async()=>{const id=element.dataset.hideComparison;if(!Array.isArray(state.comparacionesOcultas))state.comparacionesOcultas=[];if(!state.comparacionesOcultas.includes(id))state.comparacionesOcultas.push(id);render();await guardarBorradorAhora()});
 }
 function vinculosSeguimientoParaNuevaEvaluacion(metodo=null){
- const actionId=$('longitudinalActionSelect').value||null;
- const action=actionId?state.accionesCorrectivas.find(item=>item.id===actionId):null;
+ let actionId=$('longitudinalActionSelect').value||null;
+ let action=actionId?state.accionesCorrectivas.find(item=>item.id===actionId):null;
  const selectedBaseId=$('longitudinalBaseSelect').value||null;
  const baseId=selectedBaseId||action?.evaluacionBaseId||null;
  const base=baseId?(state.resultados||[]).find((item,index)=>idEvaluacion(item,index,state.id)===baseId):null;
  if(metodo&&base&&(base.metodo?.id||base.metodo)!==metodo){
-  if(action)throw new Error('La acción seleccionada corresponde a otro método. Elegí una acción compatible o quitá su vínculo para iniciar una evaluación independiente.');
+  $('longitudinalActionSelect').value='';
   return {evaluacionBaseId:null,accionCorrectivaId:null};
  }
- if(action?.evaluacionBaseId&&baseId!==action.evaluacionBaseId)throw new Error('La acción seleccionada corresponde a otra evaluación base.');
+ if(action&&((action.evaluacionBaseId&&baseId!==action.evaluacionBaseId)||(metodo&&action.metodoBaseId&&action.metodoBaseId!==metodo))){$('longitudinalActionSelect').value='';action=null;actionId=null;}
  return {evaluacionBaseId:baseId,accionCorrectivaId:actionId};
 }
 function seleccionarUltimaEvaluacionComoBase(){
@@ -807,7 +813,7 @@ function seleccionarUltimaEvaluacionComoBase(){
  if(index<0)return;
  const select=$('longitudinalBaseSelect'),id=idEvaluacion(state.resultados[index],index,state.id);
  renderSeguimientoLongitudinal();
- if([...select.options].some(option=>option.value===id))select.value=id;
+ if([...select.options].some(option=>option.value===id)){select.value=id;renderSeguimientoLongitudinal()}
 }
 async function registrarAccionCorrectivaDesdeUI(){
  const descripcion=$('correctiveActionDescription').value.trim();
@@ -823,10 +829,11 @@ async function registrarAccionCorrectivaDesdeUI(){
   state.accionesCorrectivas.push(action);$('correctiveActionDescription').value='';$('correctiveActionResponsible').value='';$('correctiveActionDueDate').value='';$('correctiveActionImplementationDate').value='';
   render();$('longitudinalBaseSelect').value=baseId;$('longitudinalActionSelect').value=action.id;
   if(!await guardarBorradorAhora())estadoPersistencia('La acción aparece en pantalla, pero no se confirmó su persistencia local.');
+  return action;
  }catch(error){alert('No se registró la acción: '+error.message)}
 }
 function render(){
- for(const key of ['evidencias','observaciones','manifestaciones','dudas','factores','seguridad','datos','posturasConfirmadas','estimacionesPosturales','resultados','intentosNIOSH','accionesCorrectivas','exposiciones','taskMatrix','medidas','seguimiento','corridasIA'])if(!Array.isArray(state[key]))state[key]=[];
+ for(const key of ['evidencias','observaciones','manifestaciones','dudas','factores','seguridad','datos','posturasConfirmadas','estimacionesPosturales','resultados','intentosNIOSH','accionesCorrectivas','vinculosSeguimiento','accionesOcultas','comparacionesOcultas','exposiciones','taskMatrix','medidas','seguimiento','corridasIA'])if(!Array.isArray(state[key]))state[key]=[];
  $('startAnalysisBtn').disabled=state.evidencias.length===0;
  $('startAnalysisBtn').style.opacity=state.evidencias.length===0?'0.55':'1';
  const flujoActivo=Boolean(state.analisisIniciado||state.aiAnalysis||(state.corridasIA||[]).length||(state.posturasConfirmadas||[]).length||(state.estimacionesPosturales||[]).length||(state.resultados||[]).length||(state.accionesCorrectivas||[]).length);
@@ -1480,7 +1487,7 @@ async function addEvidence(){
   catch(error){$('evidenceImportStatus').textContent='Evidencias agregadas en esta sesión, pero no se confirmó el guardado local: '+mensajeErrorPersistencia(error)}
 }
 function estadoVacioParaImportacion(){
- return {...state,id:'',creadoEn:'',actualizadoEn:'',caso:'',tarea:'',contexto:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[]};
+ return {...state,id:'',creadoEn:'',actualizadoEn:'',caso:'',tarea:'',contexto:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[]};
 }
 async function importarCasoDesdeArchivos(){
  const files=archivosSeleccionadosImportacion(),status=$('caseImportStatus');
@@ -1624,6 +1631,20 @@ $('longitudinalActionSelect').onchange=()=>{
  const action=state.accionesCorrectivas.find(item=>item.id===$('longitudinalActionSelect').value);
  if(action?.evaluacionBaseId)$('longitudinalBaseSelect').value=action.evaluacionBaseId;
  renderSeguimientoLongitudinal();
+};
+$('linkPreventiveCycleBtn').onclick=async()=>{
+ const baseId=$('longitudinalBaseSelect').value||'',afterId=$('longitudinalReevaluationSelect').value||'';
+ const baseIndex=state.resultados.findIndex((item,index)=>idEvaluacion(item,index,state.id)===baseId),afterIndex=state.resultados.findIndex((item,index)=>idEvaluacion(item,index,state.id)===afterId);
+ if(baseIndex<0||afterIndex<0){alert('Seleccioná una evaluación Antes y una reevaluación Después.');return}
+ const base=state.resultados[baseIndex],after=state.resultados[afterIndex];
+ if((base.metodo?.id||base.metodo)!==(after.metodo?.id||after.metodo)){alert('Antes y Después deben ser del mismo método.');return}
+ let actionId=$('longitudinalActionSelect').value||'';
+ if($('correctiveActionDescription').value.trim()){
+  const created=await registrarAccionCorrectivaDesdeUI();if(!created)return;actionId=created.id;
+ }
+ if(!actionId){alert('Seleccioná una acción vinculada o escribí una en el campo Acción para registrarla ahora.');return}
+ try{vincularEvaluacionExistente(state,{reevaluacionId:afterId,evaluacionBaseId:baseId,accionCorrectivaId:actionId});render();$('longitudinalBaseSelect').value=baseId;$('longitudinalActionSelect').value=actionId;$('longitudinalReevaluationSelect').value=afterId;renderSeguimientoLongitudinal();if(!await guardarBorradorAhora())estadoPersistencia('El vínculo aparece en pantalla, pero no se confirmó su persistencia local.')}
+ catch(error){alert('No se pudo vincular el ciclo preventivo: '+(error.message||String(error)))}
 };
 ['caso','tarea','contexto'].forEach(id=>$(id).addEventListener('input',programarGuardadoBorrador));
 $('addExposureBtn').onclick=()=>{

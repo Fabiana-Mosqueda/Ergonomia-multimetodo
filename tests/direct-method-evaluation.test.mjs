@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crearEntradaRULADirecta, calcularREBADirecto, crearEntradaNIOSHDirecta, datosObservacionalesDirectos, normalizarSnapshotEvaluacionDirecta, categoriaRiesgoNIOSH, formatearNIOSH, confirmarPropuestasDelMetodo, etiquetaPuntajeEvaluacion, etiquetaRiesgoEvaluacion, compararEtiquetaRiesgo } from '../app/directMethodEvaluation.js';
+import { crearEntradaRULADirecta, calcularREBADirecto, crearEntradaNIOSHDirecta, datosObservacionalesDirectos, normalizarSnapshotEvaluacionDirecta, categoriaRiesgoNIOSH, formatearNIOSH, confirmarPropuestasDelMetodo, etiquetaPuntajeEvaluacion, etiquetaRiesgoEvaluacion, compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion } from '../app/directMethodEvaluation.js';
 import { calcularRULA } from '../app/modules/rula.js';
 import { calcularNIOSH } from '../app/modules/niosh.js';
 
@@ -47,6 +47,20 @@ test('etiqueta puntaje y cambio de riesgo legibles para RULA, REBA y NIOSH',()=>
   assert.match(compararEtiquetaRiesgo(before,after).tendencia,/Reducción de LI: -0.80 · riesgo Riesgo moderado — requiere rediseño → Riesgo bajo\/aceptable/);
   assert.equal(etiquetaPuntajeEvaluacion({metodo:{id:'REBA'},resultado:{valorPrincipal:4}}),'4/15');
   assert.equal(etiquetaPuntajeEvaluacion({metodo:{id:'RULA'},resultado:{valorPrincipal:3}}),'3/7');
+});
+
+test('vincula snapshots existentes sin mutarlos y rechaza mezclas de método o acciones de otra base',()=>{
+  const state={id:'case-cycle',resultados:[
+    {id:'before',metodo:{id:'RULA'},resultado:{valorPrincipal:5}},
+    {id:'after',metodo:{id:'RULA'},resultado:{valorPrincipal:4}},
+    {id:'wrong-method',metodo:{id:'REBA'},resultado:{valorPrincipal:3}},
+  ],accionesCorrectivas:[{id:'action',evaluacionBaseId:'before',metodoBaseId:'RULA'}],vinculosSeguimiento:[]};
+  const before=structuredClone(state.resultados);
+  const link=vincularEvaluacionExistente(state,{evaluacionBaseId:'before',accionCorrectivaId:'action',reevaluacionId:'after'});
+  assert.equal(link.evaluacionBaseId,'before');assert.equal(link.accionCorrectivaId,'action');
+  assert.equal(vinculoSeguimientoParaEvaluacion(state,'after',state.resultados[1]).evaluacionBaseId,'before');
+  assert.deepEqual(state.resultados,before,'no se reescriben snapshots ya guardados');
+  assert.throws(()=>vincularEvaluacionExistente(state,{evaluacionBaseId:'before',accionCorrectivaId:'action',reevaluacionId:'wrong-method'}),/mismo método/);
 });
 
 test('normaliza todos los arreglos del snapshot directo y clasifica el LI con dos decimales',()=>{

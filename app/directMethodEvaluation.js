@@ -57,6 +57,34 @@ export function compararEtiquetaRiesgo(base,posterior){
   return {antes:before,despues:after,delta,tendencia};
 }
 
+/** Guarda una relación longitudinal sin modificar snapshots históricos ya persistidos. */
+export function vincularEvaluacionExistente(state,{evaluacionBaseId,accionCorrectivaId,reevaluacionId,fecha=new Date().toISOString()}={}){
+  if(!state||!evaluacionBaseId||!accionCorrectivaId||!reevaluacionId)throw new Error('Seleccioná evaluación base, acción y reevaluación.');
+  const idFor=(item,index)=>item?.id||item?.evaluacionId||`historica:${state.id||'caso'}:${index+1}`;
+  const baseIndex=(state.resultados||[]).findIndex((item,index)=>idFor(item,index)===evaluacionBaseId);
+  const afterIndex=(state.resultados||[]).findIndex((item,index)=>idFor(item,index)===reevaluacionId);
+  if(baseIndex<0||afterIndex<0)throw new Error('La evaluación base o la reevaluación ya no está disponible.');
+  if(baseIndex===afterIndex)throw new Error('La evaluación Después debe ser distinta de la evaluación Antes.');
+  const base=state.resultados[baseIndex],after=state.resultados[afterIndex],method=item=>item?.metodo?.id||item?.metodo;
+  if(method(base)!==method(after))throw new Error('La evaluación Antes y Después deben pertenecer al mismo método.');
+  const action=(state.accionesCorrectivas||[]).find(item=>item.id===accionCorrectivaId);
+  if(!action)throw new Error('La acción seleccionada ya no está disponible.');
+  if((action.evaluacionBaseId||action.evaluacionId)!==evaluacionBaseId)throw new Error('La acción debe estar vinculada a la evaluación Antes seleccionada.');
+  if(action.metodoBaseId&&action.metodoBaseId!==method(base))throw new Error('La acción pertenece a otro método.');
+  if(!Array.isArray(state.vinculosSeguimiento))state.vinculosSeguimiento=[];
+  const link={reevaluacionId:reevaluacionId,evaluacionBaseId,accionCorrectivaId,fecha};
+  const current=state.vinculosSeguimiento.findIndex(item=>item.reevaluacionId===reevaluacionId);
+  if(current>=0)state.vinculosSeguimiento[current]=link;else state.vinculosSeguimiento.push(link);
+  return link;
+}
+
+export function vinculoSeguimientoParaEvaluacion(state,reevaluacionId,evaluacion={}){
+  const saved=(Array.isArray(state?.vinculosSeguimiento)?state.vinculosSeguimiento:[]).find(item=>item.reevaluacionId===reevaluacionId);
+  if(saved)return saved;
+  const baseId=evaluacion.metadata?.evaluacionBaseId||evaluacion.metadata?.reevaluacionDeId;
+  return baseId?{reevaluacionId,evaluacionBaseId:baseId,accionCorrectivaId:evaluacion.metadata?.accionCorrectivaId||null}:null;
+}
+
 export function crearEntradaNIOSHDirecta(values={}){
   const [V,D]=String(values.vertical||'75,40').split(',').map(Number);
   const [F,duration]=String(values.frequency||'0.2|Corta (≤1h)').split('|');

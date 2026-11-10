@@ -1,5 +1,5 @@
 import {compararSnapshotsEvaluacion,idEvaluacion} from './modules/evaluaciones.js';
-import {categoriaRiesgoNIOSH,formatearNIOSH,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo} from './directMethodEvaluation.js';
+import {categoriaRiesgoNIOSH,formatearNIOSH,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
 
 function esc(value) {
   return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -95,7 +95,8 @@ export function generarInformeTecnicoHTML(state={}, {imagenesPorEvidencia=new Ma
   const posturaPorId=id=>posturas.find(item=>item.id===id);
   const datos=Array.isArray(state.datos)?state.datos:[];
   const resultados=Array.isArray(state.resultados)?state.resultados:[];
-  const acciones=Array.isArray(state.accionesCorrectivas)?state.accionesCorrectivas:[];
+  const accionesOcultas=new Set(Array.isArray(state.accionesOcultas)?state.accionesOcultas:[]),comparacionesOcultas=new Set(Array.isArray(state.comparacionesOcultas)?state.comparacionesOcultas:[]);
+  const acciones=(Array.isArray(state.accionesCorrectivas)?state.accionesCorrectivas:[]).filter(action=>!accionesOcultas.has(action.id));
   const evaluacionesPorId=new Map(resultados.map((item,index)=>[idEvaluacion(item,index,state.id),item]));
   const fecha=new Date().toLocaleString('es-AR');
   const imagenHTML=(item)=>{
@@ -130,8 +131,9 @@ export function generarInformeTecnicoHTML(state={}, {imagenesPorEvidencia=new Ma
     const r=item.resultado||{};
     const postureId=item.metadata?.posturaId;
     const evidenceIds=[...new Set([...(Array.isArray(item.metadata?.evidenciaIds)?item.metadata.evidenciaIds:[]),...(item.metadata?.evidenciaId?[item.metadata.evidenciaId]:[])])];
-    const action=acciones.find(entry=>entry.id===item.metadata?.accionCorrectivaId);
-    const baseId=item.metadata?.evaluacionBaseId||item.metadata?.reevaluacionDeId;
+    const actionId=vinculoSeguimientoParaEvaluacion(state,idEvaluacion(item,index,state.id),item)?.accionCorrectivaId;
+    const action=acciones.find(entry=>entry.id===actionId);
+    const baseId=vinculoSeguimientoParaEvaluacion(state,idEvaluacion(item,index,state.id),item)?.evaluacionBaseId||item.metadata?.evaluacionBaseId||item.metadata?.reevaluacionDeId;
     const directContext=item.metadata?.condicionesDirectas;
     const directAngles=Array.isArray(item.metadata?.angulos2D)?item.metadata.angulos2D:[];
     const nioshResult=(item.metodo?.id||item.metodo)==='NIOSH_LEVANTAMIENTO'
@@ -151,12 +153,13 @@ export function generarInformeTecnicoHTML(state={}, {imagenesPorEvidencia=new Ma
   });
   const actionHTML=list(acciones,action=>'<li><b>'+esc(action.descripcion)+'</b> — estado: '+esc(action.estado)+'; registro: '+esc(action.fechaRegistro||action.creadoEn||'no informado')+'; responsable: '+esc(action.responsable||'no informado')+'; vencimiento: '+esc(action.fechaCompromiso||'no informado')+'; implementación: '+esc(action.fechaImplementacion||'no informada')+'; evaluación que la motivó: '+esc(action.evaluacionBaseId||action.evaluacionId||'no vinculada')+'; evidencias: '+esc((Array.isArray(action.evidencias)?action.evidencias:[]).map(evidenciaNombre).join(', ')||'no vinculadas')+'.'+list(action.historial,event=>'<li>'+esc(event.fecha||'fecha no informada')+' · '+esc(event.tipo||'cambio')+' · estado: '+esc(event.estado||'no informado')+' · cambios: '+fmt(event.cambios||{descripcion:event.descripcion,responsable:event.responsable,fechaCompromiso:event.fechaCompromiso,fechaImplementacion:event.fechaImplementacion})+'</li>','Sin eventos históricos registrados.')+'</li>');
   const comparisonHTML=list(resultados.flatMap((posterior,index)=>{
-    const baseId=posterior.metadata?.evaluacionBaseId||posterior.metadata?.reevaluacionDeId;
+    const posteriorId=idEvaluacion(posterior,index,state.id),link=vinculoSeguimientoParaEvaluacion(state,posteriorId,posterior);
+    if(comparacionesOcultas.has(posteriorId)||!link||accionesOcultas.has(link.accionCorrectivaId))return [];
+    const baseId=link.evaluacionBaseId;
     if(!baseId)return [];
     const base=evaluacionesPorId.get(baseId),comparison=compararSnapshotsEvaluacion(base,posterior);
     if(!base)return ['<li>La evaluación '+esc(idEvaluacion(posterior,index,state.id))+' refiere a una evaluación base que no se encontró: '+esc(baseId)+'.</li>'];
-    const posteriorId=idEvaluacion(posterior,index,state.id);
-    const action=acciones.find(entry=>entry.id===posterior.metadata?.accionCorrectivaId);
+    const action=acciones.find(entry=>entry.id===link.accionCorrectivaId);
     const change=comparison.comparable?compararEtiquetaRiesgo(base,posterior):null;
     const scores=comparison.comparable?'Variación: '+change.tendencia+' (valor '+fmt(comparison.valorBase)+' → '+fmt(comparison.valorPosterior)+')':'comparación numérica no disponible: '+esc(comparison.motivo||'método distinto');
     return ['<li><article style="padding:12px;border:1px solid #ccd4df;border-left:4px solid #2563eb;border-radius:8px;background:#f8fafc"><h3>Ciclo preventivo · '+esc(posterior.metodo?.nombre||posterior.metodo?.id||'Evaluación')+'</h3><p><b>Antes:</b> '+esc(etiquetaPuntajeEvaluacion(base)+' · '+etiquetaRiesgoEvaluacion(base))+' · '+esc(base.fecha||'fecha histórica no registrada')+'</p><p><b>Acción:</b> '+esc(action?.descripcion||'no informada')+'; responsable: '+esc(action?.responsable||'no informado')+'; estado: '+esc(String(action?.estado||'no informado').replaceAll('_',' '))+'; implementación: '+esc(action?.fechaImplementacion||'no informada')+'</p><p><b>Después:</b> '+esc(etiquetaPuntajeEvaluacion(posterior)+' · '+etiquetaRiesgoEvaluacion(posterior))+' · '+esc(posterior.fecha||'fecha no registrada')+'</p><p><b>'+esc(scores)+'</b></p><small>ID base: '+esc(baseId)+' · ID reevaluación: '+esc(posteriorId)+'</small></article></li>'];
