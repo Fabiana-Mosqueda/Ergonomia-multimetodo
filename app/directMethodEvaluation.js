@@ -1,5 +1,6 @@
 import { REQUISITOS_RULA_OBSERVACION, transformarEntradaObservacionalRULA } from './rulaDatos.js';
 import { calcularREBA } from './modules/reba.js';
+import { calcularNIOSH } from './modules/niosh.js';
 import { PROTOCOLO_886 } from './modules/protocolo886.js';
 
 /** Confirma solo propuestas pendientes explícitamente asociadas al método calculado. */
@@ -26,7 +27,7 @@ export function confirmarPropuestasDelMetodo(state,metodo){
 export function etiquetaRiesgoEvaluacion(evaluacion={}){
   const method=evaluacion.metodo?.id||evaluacion.metodo;
   const result=evaluacion.resultado||{};
-  if(method==='NIOSH_LEVANTAMIENTO')return categoriaRiesgoNIOSH(result.detalle?.LI??result.valorPrincipal);
+  if(method==='NIOSH_LEVANTAMIENTO')return categoriaRiesgoNIOSH(result.detalle?.CLI??result.detalle?.LI??result.valorPrincipal);
   if(method==='REBA'){
     if(result.nivelRiesgo)return String(result.nivelRiesgo);
     const score=Number(result.valorPrincipal??result.valor);
@@ -40,6 +41,7 @@ export function etiquetaRiesgoEvaluacion(evaluacion={}){
 export function etiquetaPuntajeEvaluacion(evaluacion={}){
   const method=evaluacion.metodo?.id||evaluacion.metodo;
   const result=evaluacion.resultado||{};
+  if(method==='NIOSH_LEVANTAMIENTO'&&result.detalle?.CLI!==undefined)return 'CLI '+formatearNIOSH(result.detalle.CLI)+' · '+(result.detalle.tareas?.length||0)+' subtareas';
   if(method==='NIOSH_LEVANTAMIENTO')return 'LPR '+formatearNIOSH(result.detalle?.RWL)+' kg · LI '+formatearNIOSH(result.detalle?.LI??result.valorPrincipal);
   if(method==='REBA')return String(result.valorPrincipal??result.valor??'—')+'/15';
   if(method==='RULA')return String(result.valorPrincipal??result.valor??'—')+'/7';
@@ -48,12 +50,13 @@ export function etiquetaPuntajeEvaluacion(evaluacion={}){
 
 export function compararEtiquetaRiesgo(base,posterior){
   const before=etiquetaRiesgoEvaluacion(base),after=etiquetaRiesgoEvaluacion(posterior);
-  const scoreBefore=Number(base?.resultado?.detalle?.LI??base?.resultado?.valorPrincipal??base?.resultado?.valor);
-  const scoreAfter=Number(posterior?.resultado?.detalle?.LI??posterior?.resultado?.valorPrincipal??posterior?.resultado?.valor);
+  const scoreBefore=Number(base?.resultado?.detalle?.CLI??base?.resultado?.detalle?.LI??base?.resultado?.valorPrincipal??base?.resultado?.valor);
+  const scoreAfter=Number(posterior?.resultado?.detalle?.CLI??posterior?.resultado?.detalle?.LI??posterior?.resultado?.valorPrincipal??posterior?.resultado?.valor);
   const niosh=(base?.metodo?.id||base?.metodo)==='NIOSH_LEVANTAMIENTO';
   const delta=Number.isFinite(scoreBefore)&&Number.isFinite(scoreAfter)?Number((scoreAfter-scoreBefore).toFixed(2)):null;
   const cambio=before!==after?' · riesgo '+before+' → '+after:'';
-  const tendencia=delta===null?'Variación no disponible':(delta<0?'Reducción':delta>0?'Aumento':'Sin variación')+' de '+(niosh?'LI':'puntaje')+': '+(delta>0?'+':'')+delta.toFixed(2)+cambio;
+  const tipoNIOSH=base?.resultado?.detalle?.CLI!==undefined||posterior?.resultado?.detalle?.CLI!==undefined?'CLI/LI':'LI';
+  const tendencia=delta===null?'Variación no disponible':(delta<0?'Reducción':delta>0?'Aumento':'Sin variación')+' de '+(niosh?tipoNIOSH:'puntaje')+': '+(delta>0?'+':'')+delta.toFixed(2)+cambio;
   return {antes:before,despues:after,delta,tendencia};
 }
 
@@ -120,6 +123,49 @@ export function categoriaRiesgoNIOSH(li){
 
 export function formatearNIOSH(valor){
   return valor===null||valor===undefined||valor===''||!Number.isFinite(Number(valor))?'No disponible':Number(valor).toFixed(2);
+}
+
+export function multiplicadoresNIOSH(detalle={}){
+  return ['HM','VM','DM','AM','FM','CM'].map(codigo=>({codigo,valor:Number(detalle?.[codigo])}));
+}
+
+export function diagnosticoCuelloBotellaNIOSH(detalle={}){
+  const multiplicadores=multiplicadoresNIOSH(detalle).filter(item=>Number.isFinite(item.valor));
+  if(!multiplicadores.length)return null;
+  const critico=multiplicadores.reduce((min,item)=>item.valor<min.valor?item:min);
+  const sugerencias={HM:'Acercar la carga al cuerpo / reducir H.',VM:'Ajustar la altura inicial hacia la zona de cintura.',DM:'Reducir el recorrido vertical D.',AM:'Evitar el giro del tronco durante el levantamiento.',FM:'Reducir frecuencia o incorporar pausas/rotación.',CM:'Mejorar el agarre o el acoplamiento con la carga.'};
+  const contexto={HM:`distancia horizontal H=${formatearNIOSH(detalle.H)} cm`,VM:`altura V=${formatearNIOSH(detalle.V)} cm`,DM:`recorrido D=${formatearNIOSH(detalle.D)} cm`,AM:`asimetría A=${formatearNIOSH(detalle.A)}°`,FM:`frecuencia F=${formatearNIOSH(detalle.F)} lev/min`,CM:`acoplamiento ${String(detalle.coupling||'no informado')}`};
+  return {...critico,contexto:contexto[critico.codigo],sugerencia:sugerencias[critico.codigo]};
+}
+
+/** Calcula CLI por la secuencia NIOSH de tareas: STLI descendente y FM acumulado. */
+export function calcularNIOSHCompuesto(tareas,calcular=calcularNIOSH){
+  if(!Array.isArray(tareas)||tareas.length<2)throw new Error('El cálculo compuesto CLI requiere al menos dos subtareas.');
+  const calculadas=tareas.map((entrada,index)=>{
+    const resultado=calcular(entrada),d=resultado.detalle||{};
+    if(!resultado.aplicable||!(d.FM>0))throw new Error(`La subtarea ${index+1} no tiene un FM aplicable para calcular CLI.`);
+    const FIRWL=Number(d.LC)*Number(d.HM)*Number(d.VM)*Number(d.DM)*Number(d.AM)*Number(d.CM);
+    const STRWL=FIRWL*Number(d.FM),FILI=Number(entrada.load)/FIRWL,STLI=Number(entrada.load)/STRWL;
+    if(!(FIRWL>0&&STRWL>0&&Number.isFinite(STLI)))throw new Error(`La subtarea ${index+1} produce un índice no válido para CLI.`);
+    return {entrada:{...entrada},resultado,FIRWL,FILI,STRWL,STLI,indiceOriginal:index+1};
+  }).sort((a,b)=>b.STLI-a.STLI||(Number(b.entrada.F)-Number(a.entrada.F))||a.indiceOriginal-b.indiceOriginal);
+  let frecuenciaAcumulada=0,CLI=calculadas[0].STLI;
+  calculadas.forEach((tarea,index)=>{
+    const frecuenciaPrevia=frecuenciaAcumulada;
+    frecuenciaAcumulada+=Number(tarea.entrada.F);
+    const acumulada=calcular({...tarea.entrada,F:frecuenciaAcumulada});
+    const fmAcumulado=Number(acumulada.detalle?.FM);
+    if(!(fmAcumulado>0))throw new Error(`El FM acumulado de la subtarea ${index+1} es cero o no aplicable; no se puede estimar CLI.`);
+    tarea.FM_acumulado=fmAcumulado;tarea.frecuenciaAcumulada=frecuenciaAcumulada;
+    if(index>0){
+      const previo=calcular({...tarea.entrada,F:frecuenciaPrevia});
+      const fmPrevio=Number(previo.detalle?.FM);
+      if(!(fmPrevio>0))throw new Error(`El FM previo acumulado de la subtarea ${index+1} es cero; no se puede estimar CLI.`);
+      CLI+=tarea.FILI*(1/fmAcumulado-1/fmPrevio);
+    }
+  });
+  const leader=calculadas[0];
+  return {metodo:{id:'NIOSH_LEVANTAMIENTO',nombre:'Ecuación NIOSH revisada — levantamiento'},tipoResultado:'CLI',valorPrincipal:CLI,aplicable:true,motivoAplicabilidad:'Subtareas dentro de los rangos de aplicabilidad ingresados.',detalle:{CLI,tareas:calculadas,tareaCritica:leader.indiceOriginal,multiplicadores:leader.resultado.detalle}};
 }
 
 const angleFor=(angles,key)=>{

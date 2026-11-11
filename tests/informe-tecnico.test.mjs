@@ -102,6 +102,18 @@ test('el informe presenta RWL y LI redondeados junto con su categoría de riesgo
  assert.match(html,/Riesgo bajo\/aceptable/);
 });
 
+test('el informe NIOSH compuesto muestra CLI, STLI por subtarea y multiplicador crítico',()=>{
+ const state=crearStateInforme();
+ state.resultados=[{id:'cli-1',metodo:{id:'NIOSH_LEVANTAMIENTO',nombre:'NIOSH'},fecha:'2026-11-10',resultado:{aplicable:true,valorPrincipal:1.2,detalle:{CLI:1.2,tareaCritica:2,tareas:[{indiceOriginal:2,entrada:{nombre:'Nivel alto'},FIRWL:20,FILI:1.1,STRWL:18,STLI:1.22,resultado:{detalle:{LC:23,HM:.63,VM:.9,DM:.95,AM:1,FM:.8,CM:1,H:40,V:90,D:55,A:0,F:2,coupling:'Bueno'}}}]}},metadata:{evidenciasIds:[],ajustes:[],supuestos:[],angulos:[]}}];
+ const html=generarInformeTecnicoHTML(state);
+ assert.match(html,/NIOSH compuesto — CLI:<\/b> 1\.20/);
+ assert.match(html,/STLI 1\.22/);
+ assert.match(html,/FIRWL 20\.00 kg/);
+ assert.match(html,/<b>HM<\/b> 0\.63/);
+ assert.match(html,/Cuello de botella:<\/b> HM = 0\.63/);
+ assert.match(html,/Acercar la carga al cuerpo \/ reducir H/);
+});
+
 test('escapa texto de entrada y no inserta HTML activo en el informe',()=>{
   const html=generarInformeTecnicoHTML({caso:'<script>alert(1)</script>',evidencias:[],estimacionesPosturales:[],posturasConfirmadas:[],datos:[],resultados:[],observaciones:[],exposiciones:[],factores:[],medidas:[],intentosNIOSH:[]});
   assert.match(html,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);

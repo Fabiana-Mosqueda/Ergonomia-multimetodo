@@ -283,6 +283,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
    <div><label for="directNioshCoupling">Acoplamiento</label><select id="directNioshCoupling"><option>Bueno</option><option>Regular</option><option>Malo</option></select></div>
   </div><small>El peso se inicia en 8 kg; al seleccionar 2–10 kg como carga RULA/REBA se precarga en 10 kg. H, V/D, A, frecuencia y duración son supuestos editables. Acoplamiento inicial: bueno. La vía rápida supone levantamiento con dos manos, de pie y con carga estable; ante una excepción, revisá el detalle técnico y la aplicabilidad antes de interpretar.</small>
  </div>
+ <div class="ai-box" style="border-color:#bfdbfe"><strong>NIOSH compuesto — tareas múltiples (CLI)</strong><p><small>Usá la tarea inicial y agregá las restantes cuando la jornada incluya más de un nivel de levantamiento.</small></p><div id="directNioshSubtasks" class="direct-calc-grid" aria-live="polite"></div><button type="button" id="addDirectNioshSubtask" class="secondary">➕ Agregar subtarea de levantamiento (Cálculo Compuesto CLI)</button></div>
  <button type="button" id="directCalcNiosh" class="direct-calc-button">Calcular NIOSH</button>
  <div id="directCalcStatus" class="ai-status" role="status" aria-live="polite"></div>
  <div id="directCalcResults" class="direct-calc-results" aria-live="polite"></div>
@@ -385,7 +386,7 @@ import {contarResumenCierre} from './resumenCierre.js';
 import {reconciliarResultadoIA} from './modules/reconciliacionIA.js';
 import {calcularRULA,crearSnapshot as snapshotRULA} from './modules/rula.js';
 import {transformarEntradaObservacionalRULA} from './rulaDatos.js';
-import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
+import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,calcularNIOSHCompuesto,multiplicadoresNIOSH,diagnosticoCuelloBotellaNIOSH,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
 import {calcularREBA,crearSnapshot as snapshotREBA} from './modules/reba.js';
 import {calcularNIOSH,crearSnapshot as snapshotNIOSH} from './modules/niosh.js';
 import {normalizarFotoEntrada} from './modules/heicPhoto.js';
@@ -932,7 +933,12 @@ document.querySelectorAll('[data-delete-factor]').forEach(el=>el.onclick=()=>{
  $('rulaPanel').hidden=true;$('rebaPanel').hidden=true;$('nioshPanel').hidden=!(Array.isArray(ms)&&ms.includes('NIOSH'));
   const resultadosHTML=state.resultados.map((r,i)=>{
     const resultado=r.resultado||{},detalle=resultado.detalle||{};
-    if((r.metodo?.id||r.metodo)==='NIOSH_LEVANTAMIENTO')return '<article class="result"><b>NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(detalle.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(detalle.LI??resultado.valorPrincipal))+'</b><br><b>'+escaparHTML(categoriaRiesgoNIOSH(detalle.LI??resultado.valorPrincipal))+'</b><br><small>'+escaparHTML(resultado.motivoAplicabilidad||'')+' · evaluación '+escaparHTML(idEvaluacion(r,i,state.id))+'</small></article>';
+    if((r.metodo?.id||r.metodo)==='NIOSH_LEVANTAMIENTO'){
+     const compuesto=detalle.CLI!==undefined;
+     const resumen=compuesto?'<b>NIOSH · CLI '+escaparHTML(formatearNIOSH(detalle.CLI))+'</b>':'<b>NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(detalle.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(detalle.LI??resultado.valorPrincipal))+'</b>';
+     const factors=compuesto?(detalle.tareas||[]).map((task,index)=>'<div class="item"><b>'+escaparHTML(task.entrada?.nombre||'Subtarea '+(index+1))+' · STLI '+escaparHTML(formatearNIOSH(task.STLI))+(task===detalle.tareas[0]?' · crítica líder':'')+'</b>'+mostrarMultiplicadoresNIOSH(task.resultado?.detalle||{})+'</div>').join(''):mostrarMultiplicadoresNIOSH(detalle);
+     return '<article class="result">'+resumen+'<br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?detalle.CLI:(detalle.LI??resultado.valorPrincipal)))+'</b>'+factors+'<br><small>'+escaparHTML(resultado.motivoAplicabilidad||'')+' · evaluación '+escaparHTML(idEvaluacion(r,i,state.id))+'</small></article>';
+    }
     const parciales=Object.entries(detalle).map(([clave,valor])=>'<li><b>'+escaparHTML(clave)+':</b> '+escaparHTML(typeof valor==='object'?JSON.stringify(valor):String(valor))+'</li>').join('');
     const principal=resultado.valorPrincipal===undefined?'':(' · '+escaparHTML(String(resultado.valorPrincipal)));
     const nivel=resultado.nivelAccion!==undefined?' · nivel de acción '+escaparHTML(String(resultado.nivelAccion)):resultado.nivelRiesgo?' · '+escaparHTML(resultado.nivelRiesgo):'';
@@ -996,7 +1002,7 @@ function renderDirectCalcPanel(){
  const output=$('directCalcResults');
  if(output){const recientes=(state.resultados||[]).filter(item=>['RULA','REBA','NIOSH_LEVANTAMIENTO'].includes(item.metodo?.id||item.metodo)).slice(-4).reverse(),vistos=new Set(),unicos=recientes.filter(item=>{const metodo=item.metodo?.id||item.metodo,lado=item.metadata?.ladoPuntuado||item.metadata?.condicionesDirectas?.side||item.metadata?.condicionesDirectasNIOSH?.side||'',resultado=JSON.stringify(item.resultado||{}),clave=[metodo,item.metadata?.evidenciaId||'',lado,resultado].join('|');if(vistos.has(clave))return false;vistos.add(clave);return true;});output.innerHTML=unicos.map(item=>{
   const method=item.metodo?.id||item.metodo,score=item.resultado?.valorPrincipal;
-  if(method==='NIOSH_LEVANTAMIENTO')return '<article class="result"><b>NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(item.resultado?.detalle?.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(item.resultado?.detalle?.LI??score))+'</b><br><b>'+escaparHTML(categoriaRiesgoNIOSH(item.resultado?.detalle?.LI??score))+'</b><br><small>'+((item.resultado?.aplicable===true)?'Dentro de los rangos de aplicabilidad ingresados':'No aplicable: '+escaparHTML(item.resultado?.motivoAplicabilidad||'revisar condiciones'))+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';
+  if(method==='NIOSH_LEVANTAMIENTO'){const d=item.resultado?.detalle||{},compuesto=d.CLI!==undefined;return '<article class="result"><b>'+(compuesto?'NIOSH · CLI '+escaparHTML(formatearNIOSH(d.CLI)):'NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(d.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(d.LI??score)))+'</b><br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?d.CLI:(d.LI??score)))+'</b>'+(compuesto?(d.tareas||[]).map((task,index)=>'<div class="item"><b>'+escaparHTML(task.entrada?.nombre||'Subtarea '+(index+1))+' · STLI '+escaparHTML(formatearNIOSH(task.STLI))+(index===0?' · crítica líder':'')+'</b>'+mostrarMultiplicadoresNIOSH(task.resultado?.detalle||{})+'</div>').join(''):mostrarMultiplicadoresNIOSH(d))+'<br><small>'+((item.resultado?.aplicable===true)?'Dentro de los rangos de aplicabilidad ingresados':'No aplicable: '+escaparHTML(item.resultado?.motivoAplicabilidad||'revisar condiciones'))+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';}
   const level=method==='RULA'?'Nivel de acción '+item.resultado?.nivelAccion+' · '+(item.resultado?.interpretacion?.title||'')+' — '+(item.resultado?.interpretacion?.desc||''):'Riesgo '+(item.resultado?.nivelRiesgo||'')+' · '+(item.resultado?.accion||'');
   const side=item.metadata?.condicionesDirectas?.side==='AMBOS'?'ambos lados':item.metadata?.condicionesDirectas?.side||item.metadata?.ladoPuntuado||'';
   const duplicate=item.metadata?.ladoDuplicadoPorEvaluacionIndividual?' · el lado seleccionado se replicó como entrada técnica para el lado opuesto':'';
@@ -1277,6 +1283,10 @@ $('runPoseDetectionBtn').onclick=async()=>{
 };
 function val(id){return Number($(id).value)}
 function escaparHTML(valor){return String(valor??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function mostrarMultiplicadoresNIOSH(detalle={}){
+ const items=multiplicadoresNIOSH(detalle),critico=diagnosticoCuelloBotellaNIOSH(detalle);
+ return '<div class="niosh-multipliers" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0" aria-label="Multiplicadores NIOSH">'+items.map(item=>'<span style="border:1px solid #cbd5e1;border-radius:999px;padding:3px 8px'+(critico?.codigo===item.codigo?';background:#fef3c7;border-color:#d97706;color:#92400e':'')+'"><b>'+item.codigo+'</b> '+formatearNIOSH(item.valor)+'</span>').join('')+'</div>'+(critico?'<small><b>Cuello de botella:</b> '+critico.codigo+' = '+formatearNIOSH(critico.valor)+' ('+escaparHTML(critico.contexto)+'). '+escaparHTML(critico.sugerencia)+'</small>':'');
+}
 function actualizarCamposCaso(){state.caso=$('caso').value;state.tarea=$('tarea').value;state.contexto=$('contexto').value;state.actualizadoEn=new Date().toISOString()}
 function estadoPersistencia(mensaje){const box=$('persistenceStatus');if(box)box.textContent=mensaje}
 function avisoPersistencia(mensajes=[]){const box=$('persistenceWarning');if(!box)return;box.textContent=mensajes.join(' ');box.hidden=!mensajes.length}
@@ -1993,6 +2003,12 @@ $('calcRebaBtn').onclick=async()=>{
 };
 $('directCalcRula').onclick=()=>calcularMetodoDirecto('RULA');
 $('directCalcReba').onclick=()=>calcularMetodoDirecto('REBA');
+$('addDirectNioshSubtask').onclick=()=>{
+ const host=$('directNioshSubtasks'),number=host.querySelectorAll('[data-niosh-task]').length+2;
+ const card=document.createElement('div');card.className='ai-box';card.dataset.nioshTask='true';
+ card.innerHTML='<b>Subtarea '+number+'</b><div class="direct-calc-grid"><div><label>Nombre</label><input data-task="name" value="Subtarea '+number+'"></div><div><label>Peso (kg)</label><input data-task="load" type="number" min="0.1" step="0.1" value="8"></div><div><label>H (cm)</label><select data-task="H"><option value="25">25</option><option value="40">40</option><option value="55">55</option></select></div><div><label>V,D (cm)</label><select data-task="vertical"><option value="50,40">50,40 · suelo a carro</option><option value="75,40" selected>75,40 · niveles de mesa/carro</option><option value="90,55">90,55 · nivel alto</option></select></div><div><label>A (°)</label><select data-task="A"><option value="0">0</option><option value="30">30</option><option value="45">45</option></select></div><div><label>Frecuencia y duración</label><select data-task="frequency"><option value="0.2|Corta (≤1h)">0,2 · ≤1 h</option><option value="1|Moderada (1-2h)">1 · 1–2 h</option><option value="4|Larga 2-8h">4 · 2–8 h</option></select></div><div><label>Acoplamiento</label><select data-task="coupling"><option>Bueno</option><option selected>Regular</option><option>Malo</option></select></div></div><button type="button" class="secondary" data-remove-task="true">Quitar subtarea</button>';
+ card.querySelector('[data-remove-task]').onclick=()=>card.remove();host.appendChild(card);
+};
 $('directForce').addEventListener('change',()=>{const load=$('directNioshLoad');if(load&&(!load.value||Number(load.value)===8||Number(load.value)===10))load.value=$('directForce').value==='2_10'?'10':'8';});
 $('directCalcNiosh').onclick=async()=>{
  const status=$('directCalcStatus');
@@ -2005,10 +2021,15 @@ $('directCalcNiosh').onclick=async()=>{
    load:$('directNioshLoad').value,H:$('directNioshH').value,vertical:$('directNioshVD').value,
    A:$('directNioshA').value,frequency:rate,coupling:$('directNioshCoupling').value,
   });
-  const resultado=calcularNIOSH(entrada);
+  const taskHost=$('directNioshSubtasks'),cards=taskHost?[...taskHost.querySelectorAll('[data-niosh-task]')]:[];
+  const subtareas=[{...entrada,nombre:'Subtarea 1'},...cards.map(card=>{
+   const values=Object.fromEntries([...card.querySelectorAll('[data-task]')].map(field=>[field.dataset.task,field.value]));
+   return {...crearEntradaNIOSHDirecta(values),nombre:values.name||'Subtarea'};
+  })];
+  const resultado=subtareas.length>1?calcularNIOSHCompuesto(subtareas):calcularNIOSH(entrada);
   const links=vinculosSeguimientoParaNuevaEvaluacion('NIOSH_LEVANTAMIENTO');
-  const metadata={caso:state.caso,tarea:state.tarea,...(evidenciaId?{evidenciaId,evidenciaIds:[evidenciaId],evidenciasSnapshot:[{id:evidence.id,descripcion:evidence.descripcion||'',archivoNombre:evidence.archivoNombre||'',mime:evidence.mime||evidence.mimeType||'',fecha:evidence.fecha||null}]}:{}),condicionesDirectasNIOSH:{...entrada},...links};
-  const snapshot=normalizarSnapshotEvaluacionDirecta(snapshotNIOSH(entrada,resultado,metadata));
+  const metadata={caso:state.caso,tarea:state.tarea,...(evidenciaId?{evidenciaId,evidenciaIds:[evidenciaId],evidenciasSnapshot:[{id:evidence.id,descripcion:evidence.descripcion||'',archivoNombre:evidence.archivoNombre||'',mime:evidence.mime||evidence.mimeType||'',fecha:evidence.fecha||null}]}:{}),condicionesDirectasNIOSH:{...entrada},subtareasNIOSH:subtareas.map((item,index)=>({nombre:item.nombre||`Subtarea ${index+1}`,entrada:item})),...links};
+  const snapshot=normalizarSnapshotEvaluacionDirecta(snapshotNIOSH(subtareas.length>1?{tareas:subtareas}:entrada,resultado,metadata));
   const check=document.querySelector('.metodo[value="NIOSH"]');if(check)check.checked=true;
   const guardado=registrarResultadoNIOSH(state,snapshot,links);
   if(!guardado){
@@ -2022,7 +2043,7 @@ $('directCalcNiosh').onclick=async()=>{
   };
   registrarDatosDirectosConfirmados('NIOSH',nioshData,evidenciaId);confirmarPropuestasDelMetodo(state,'NIOSH');
   render();seleccionarUltimaEvaluacionComoBase();
-  status.textContent='NIOSH calculado y guardado. LPR/RWL: '+formatearNIOSH(resultado.detalle.RWL)+' kg · LI: '+formatearNIOSH(resultado.detalle.LI)+' · '+categoriaRiesgoNIOSH(resultado.detalle.LI)+'.';
+  status.textContent=resultado.detalle.CLI!==undefined?'NIOSH compuesto calculado y guardado. CLI: '+formatearNIOSH(resultado.detalle.CLI)+' · '+categoriaRiesgoNIOSH(resultado.detalle.CLI)+'.':'NIOSH calculado y guardado. LPR/RWL: '+formatearNIOSH(resultado.detalle.RWL)+' kg · LI: '+formatearNIOSH(resultado.detalle.LI)+' · '+categoriaRiesgoNIOSH(resultado.detalle.LI)+'.';
   if(!await guardarBorradorAhora())status.textContent+=' No se confirmó el guardado local; revisá la persistencia.';
  }catch(error){status.textContent='No se pudo calcular NIOSH: '+(error.message||String(error));}
 };
