@@ -80,9 +80,18 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 <main class="wrap">
 <section class="card">
 <h2>1. Caso y tarea</h2>
+<div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button type="button" id="demoCaseBtn" class="primary" style="background:#1d4ed8;font-weight:750">⚡ Cargar caso demo (Auditoría completa)</button><button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button><input id="caseJsonInput" type="file" accept=".json,application/json" hidden><span id="caseJsonStatus" class="ai-status" role="status" aria-live="polite"></span></div>
 <div class="grid">
 <div><label>Nombre del caso</label><input id="caso" placeholder="Ej. Distribución de alimentos"></div>
 <div><label>Tarea</label><input id="tarea" placeholder="Ej. Traslado de carro"></div>
+</div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px">
+<div><label for="empresa">Empresa / Establecimiento</label><input id="empresa" autocomplete="organization"></div>
+<div><label for="cuit">CUIT</label><input id="cuit" inputmode="text" autocomplete="off"></div>
+<div><label for="sector">Sector / Puesto evaluado</label><input id="sector"></div>
+<div><label for="trabajador">Trabajador/a evaluado/a</label><input id="trabajador" autocomplete="name"></div>
+<div><label for="profesional">Profesional actuante</label><input id="profesional" autocomplete="name"></div>
+<div><label for="matricula">Matrícula profesional</label><input id="matricula"></div>
 </div>
 <label>Contexto</label><textarea id="contexto" rows="3" placeholder="Puesto, jornada, pausas, frecuencia, duración, organización..."></textarea>
 <div class="row" style="margin-top:10px">
@@ -359,6 +368,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 <button id="technicalReportBtn" type="button" class="secondary">Descargar informe técnico del caso</button>
 <div id="technicalReportStatus" class="ai-status" role="status" aria-live="polite"></div>
 <button id="exportBtn">Exportar JSON de datos (sin archivos)</button>
+<button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button>
 </section>
 </main>
 <div id="measureOverlay" class="measure-overlay" hidden>
@@ -386,7 +396,7 @@ import {contarResumenCierre} from './resumenCierre.js';
 import {reconciliarResultadoIA} from './modules/reconciliacionIA.js';
 import {calcularRULA,crearSnapshot as snapshotRULA} from './modules/rula.js';
 import {transformarEntradaObservacionalRULA} from './rulaDatos.js';
-import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,calcularNIOSHCompuesto,multiplicadoresNIOSH,diagnosticoCuelloBotellaNIOSH,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
+import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,calcularNIOSHCompuesto,multiplicadoresNIOSH,diagnosticoCuelloBotellaNIOSH,crearCasoDemoInstitucional,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
 import {calcularREBA,crearSnapshot as snapshotREBA} from './modules/reba.js';
 import {calcularNIOSH,crearSnapshot as snapshotNIOSH} from './modules/niosh.js';
 import {normalizarFotoEntrada} from './modules/heicPhoto.js';
@@ -403,12 +413,12 @@ import {detectarPose,resumirDeteccion,dibujarLandmarks,completarPosePorSimetria,
 import {estimarAngulosPosturales,registrarEstimacionPostural,POSTURE_ESTIMATOR_ID,POSTURE_ESTIMATOR_VERSION} from './modules/postureEstimates.js';
 import {registrarEvaluacion, idEvaluacion, compararSnapshotsEvaluacion} from './modules/evaluaciones.js';
 import {crearAccionCorrectiva, actualizarAccionCorrectiva, ESTADOS_ACCION} from './accionCorrectiva.js';
-import {diagnosticarArchivosImportacion,combinarArchivosImportacion} from './modules/caseImport.js';
+import {diagnosticarArchivosImportacion,combinarArchivosImportacion,normalizarCasoJSON} from './modules/caseImport.js';
 import {crearPaqueteCaso,leerPaqueteCaso,duplicarCasoComoNuevo,remapearIdsEvidencia} from './modules/casePackage.js';
 import {datosREBADeEvidencia,buscarDatoREBA} from './modules/rebaPosturas.js';
 import {generarInformeTecnicoHTML,prepararImagenesInforme} from './informeTecnico.js';
 
-const state={id:crypto.randomUUID(),creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
+const state={id:crypto.randomUUID(),creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
 const estimacionPosePendiente=new Map();
 let paqueteImportacionPendiente=null;
@@ -1287,7 +1297,8 @@ function mostrarMultiplicadoresNIOSH(detalle={}){
  const items=multiplicadoresNIOSH(detalle),critico=diagnosticoCuelloBotellaNIOSH(detalle);
  return '<div class="niosh-multipliers" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0" aria-label="Multiplicadores NIOSH">'+items.map(item=>'<span style="border:1px solid #cbd5e1;border-radius:999px;padding:3px 8px'+(critico?.codigo===item.codigo?';background:#fef3c7;border-color:#d97706;color:#92400e':'')+'"><b>'+item.codigo+'</b> '+formatearNIOSH(item.valor)+'</span>').join('')+'</div>'+(critico?'<small><b>Cuello de botella:</b> '+critico.codigo+' = '+formatearNIOSH(critico.valor)+' ('+escaparHTML(critico.contexto)+'). '+escaparHTML(critico.sugerencia)+'</small>':'');
 }
-function actualizarCamposCaso(){state.caso=$('caso').value;state.tarea=$('tarea').value;state.contexto=$('contexto').value;state.actualizadoEn=new Date().toISOString()}
+function actualizarCamposCaso(){state.caso=$('caso').value;state.tarea=$('tarea').value;state.contexto=$('contexto').value;for(const key of ['empresa','cuit','sector','trabajador','profesional','matricula'])state[key]=$(key).value;state.actualizadoEn=new Date().toISOString()}
+function cargarCamposCasoEnFormulario(){for(const key of ['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'])if($(key))$(key).value=state[key]||''}
 function estadoPersistencia(mensaje){const box=$('persistenceStatus');if(box)box.textContent=mensaje}
 function avisoPersistencia(mensajes=[]){const box=$('persistenceWarning');if(!box)return;box.textContent=mensajes.join(' ');box.hidden=!mensajes.length}
 function encolarOperacionPersistencia(operacion){const trabajo=persistenciaQueue.catch(()=>{}).then(operacion);persistenciaQueue=trabajo;return trabajo}
@@ -1370,7 +1381,7 @@ async function inicializarPersistencia(){
  try{
   const restored=await persistenciaCaso.loadDraft(state);
   cargarEstadoRecuperado(restored);
-  $('caso').value=state.caso||'';$('tarea').value=state.tarea||'';$('contexto').value=state.contexto||'';
+  cargarCamposCasoEnFormulario();
   const warnings=[...(restored.warnings||[]),...(await reconstruirEvidencias(restored.assets||[]))];
   avisoPersistencia(warnings);
   if(restored.state)estadoPersistencia(warnings.length?'Borrador recuperado; revisá los avisos indicados.':'Borrador recuperado de este navegador.');
@@ -1407,7 +1418,7 @@ async function abrirCasoGuardado(){
   const restored=await encolarOperacionPersistencia(()=>persistenciaCaso.openCase(id));
   state.evidencias.forEach(e=>{if(e.previewUrl)URL.revokeObjectURL(e.previewUrl)});
   cargarEstadoRecuperado(restored);
-  $('caso').value=state.caso||'';$('tarea').value=state.tarea||'';$('contexto').value=state.contexto||'';
+  cargarCamposCasoEnFormulario();
   const warnings=await reconstruirEvidencias(restored.assets||[]);
   estadoPersistencia(warnings.length?'Caso abierto con avisos: '+warnings.join(' '):'Caso guardado abierto. Las modificaciones se conservarán como borrador hasta volver a Guardar caso.');
   autosaveEnabled=true;render();
@@ -1427,7 +1438,7 @@ window.__LAF_BRIDGE_TECNICO__={
   Object.assign(state,structuredClone(convertido));
   const evidencia=state.evidencias?.find(item=>item.id==='E1'||item.hallazgoOrigenId===state.hallazgoOrigenId);
   if(evidencia&&archivo instanceof Blob){evidencia.archivoOriginal=archivo;evidencia.archivoPreparado=archivo;evidencia.mime=archivo.type||evidencia.mime;evidencia.archivoNombre=archivo.name||evidencia.archivoNombre||evidencia.nombre}
-  $('caso').value=state.caso||'';$('tarea').value=state.tarea||'';$('contexto').value=state.contexto||'';
+  cargarCamposCasoEnFormulario();
   const restored={state,assets:[]};
   // Persistir primero el registro confirmado con sus binarios; luego actualizar
   // borrador. Así el informe y la recuperación pueden abrir el caso por su ID.
@@ -1497,7 +1508,7 @@ async function addEvidence(){
   catch(error){$('evidenceImportStatus').textContent='Evidencias agregadas en esta sesión, pero no se confirmó el guardado local: '+mensajeErrorPersistencia(error)}
 }
 function estadoVacioParaImportacion(){
- return {...state,id:'',creadoEn:'',actualizadoEn:'',caso:'',tarea:'',contexto:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[]};
+ return {...state,id:'',creadoEn:'',actualizadoEn:'',caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[]};
 }
 async function importarCasoDesdeArchivos(){
  const files=archivosSeleccionadosImportacion(),status=$('caseImportStatus');
@@ -1656,7 +1667,7 @@ $('linkPreventiveCycleBtn').onclick=async()=>{
  try{vincularEvaluacionExistente(state,{reevaluacionId:afterId,evaluacionBaseId:baseId,accionCorrectivaId:actionId});render();$('longitudinalBaseSelect').value=baseId;$('longitudinalActionSelect').value=actionId;$('longitudinalReevaluationSelect').value=afterId;renderSeguimientoLongitudinal();if(!await guardarBorradorAhora())estadoPersistencia('El vínculo aparece en pantalla, pero no se confirmó su persistencia local.')}
  catch(error){alert('No se pudo vincular el ciclo preventivo: '+(error.message||String(error)))}
 };
-['caso','tarea','contexto'].forEach(id=>$(id).addEventListener('input',programarGuardadoBorrador));
+['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'].forEach(id=>$(id).addEventListener('input',programarGuardadoBorrador));
 $('addExposureBtn').onclick=()=>{
  const evento=$('expEvento').value.trim();
  const frecuencia=$('expFrecuencia').value;
@@ -2074,6 +2085,40 @@ $('calcNioshBtn').onclick=async()=>{
 };
 document.querySelectorAll('.metodo').forEach(x=>x.onchange=render);
 $('exportBtn').onclick=()=>{actualizarCamposCaso();const exportable=JSON.parse(JSON.stringify(state));for(const e of exportable.evidencias||[]){e.previewUrl='';delete e.archivoOriginal;delete e.archivoPreparado;}const b=new Blob([JSON.stringify(exportable,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='caso-ergonomia.json';a.click();URL.revokeObjectURL(a.href)};
+document.querySelectorAll('.import-json-trigger').forEach(button=>button.onclick=()=>$('caseJsonInput').click());
+$('caseJsonInput').onchange=async()=>{
+ const file=$('caseJsonInput').files?.[0],status=$('caseJsonStatus');if(!file)return;
+ try{
+  const parsed=JSON.parse(await file.text()),source=normalizarCasoJSON(parsed);
+  const tieneDatos=(state.evidencias||[]).length||(state.observaciones||[]).length||(state.resultados||[]).length||(state.accionesCorrectivas||[]).length||['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'].some(key=>String($(key).value||'').trim());
+  if(tieneDatos&&!confirm('Importar el JSON reemplazará el borrador visible. Los casos guardados no se eliminarán. ¿Continuar?'))return;
+  clearTimeout(autosaveTimer);autosaveTimer=null;autosaveEnabled=false;await persistenciaQueue.catch(()=>{});
+  for(const evidence of state.evidencias||[])if(evidence.previewUrl&&String(evidence.previewUrl).startsWith('blob:'))URL.revokeObjectURL(evidence.previewUrl);
+  const imported={...estadoVacioParaImportacion(),...source};
+  cargarEstadoRecuperado({state:imported});
+  aiImageCache=new Map();
+  const sinArchivo=[];
+  for(const evidence of state.evidencias){
+   evidence.previewUrl=typeof evidence.dataUrl==='string'&&evidence.dataUrl.startsWith('data:image/')?evidence.dataUrl:'';
+   if(evidence.previewUrl)aiImageCache.set(evidence.id,{dataUrl:evidence.dataUrl,mime:evidence.mime||'image/jpeg',nombre:evidence.archivoNombre||'',descripcion:evidence.descripcion||'',id:evidence.id,etiqueta:'E'+(state.evidencias.indexOf(evidence)+1)});
+   else if(evidence.archivoNombre)sinArchivo.push(evidence.archivoNombre);
+  }
+  cargarCamposCasoEnFormulario();autosaveEnabled=true;render();
+  const persisted=await guardarBorradorAhora();
+  status.textContent=persisted?'Caso JSON restaurado con '+state.observaciones.length+' observaciones, '+state.factores.length+' factores 886, '+state.resultados.length+' evaluaciones, '+state.accionesCorrectivas.length+' acciones y '+state.vinculosSeguimiento.length+' vínculos longitudinales.'+(sinArchivo.length?' Faltan los archivos de evidencia: '+sinArchivo.join(', ')+'.':''):'El caso se cargó en pantalla, pero no se confirmó el guardado local.';
+  if(persisted)$('caseJsonInput').value='';
+ }catch(error){status.textContent='No se pudo importar el JSON: '+(error.message||'archivo inválido')}
+};
+$('demoCaseBtn').onclick=async()=>{
+ const status=$('caseJsonStatus'),hayDatos=(state.evidencias||[]).length||(state.observaciones||[]).length||(state.resultados||[]).length||(state.accionesCorrectivas||[]).length||['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'].some(key=>String($(key).value||'').trim());
+ if(hayDatos&&!confirm('El caso demo reemplazará el borrador visible y sus datos no guardados. Los casos guardados permanecerán intactos. ¿Continuar?'))return;
+ try{
+  clearTimeout(autosaveTimer);autosaveTimer=null;autosaveEnabled=false;await persistenciaQueue.catch(()=>{});
+  for(const evidence of state.evidencias||[])if(evidence.previewUrl&&String(evidence.previewUrl).startsWith('blob:'))URL.revokeObjectURL(evidence.previewUrl);
+  cargarEstadoRecuperado({state:crearCasoDemoInstitucional()});aiImageCache=new Map();cargarCamposCasoEnFormulario();autosaveEnabled=true;render();
+  const saved=await guardarBorradorAhora();status.textContent='Caso demo completo cargado: REBA, RULA, CLI compuesto antes ('+formatearNIOSH(state.resultados[2]?.resultado?.detalle?.CLI)+') y LI después ('+formatearNIOSH(state.resultados[3]?.resultado?.detalle?.LI)+'), con acción implementada y comparación visible.'+(saved?' Borrador local guardado.':' No se confirmó el guardado local.');
+ }catch(error){autosaveEnabled=true;status.textContent='No se pudo cargar el caso demo: '+(error.message||String(error))}
+};
 async function descargarInformeTecnico(){
  const button=$('technicalReportBtn'),status=$('technicalReportStatus');
  const previous={disabled:button.disabled,text:button.textContent,ariaBusy:button.getAttribute('aria-busy')};

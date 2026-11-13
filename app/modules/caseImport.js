@@ -4,6 +4,24 @@ const ARRAY_FIELDS = Object.freeze([
   'exposiciones', 'taskMatrix', 'medidas', 'seguimiento', 'corridasIA', 'accionesCorrectivas'
 ]);
 
+const JSON_CASE_ARRAY_FIELDS = Object.freeze([
+  'evidencias','observaciones','manifestaciones','dudas','factores','seguridad','datos',
+  'posturasConfirmadas','estimacionesPosturales','resultados','intentosNIOSH','accionesCorrectivas',
+  'vinculosSeguimiento','accionesOcultas','comparacionesOcultas','exposiciones','taskMatrix',
+  'medidas','seguimiento','corridasIA'
+]);
+
+/** Restores a data-only JSON export without requiring image files or a ZIP package. */
+export function normalizarCasoJSON(snapshot,{idFactory=()=>crypto.randomUUID()}={}){
+  const source=snapshot?.state&&typeof snapshot.state==='object'&&!Array.isArray(snapshot.state)?snapshot.state:snapshot;
+  if(!source||typeof source!=='object'||Array.isArray(source)||!['caso','tarea','evidencias','resultados','observaciones','factores'].some(key=>Object.hasOwn(source,key)))throw new TypeError('El archivo no parece un caso Ergonomía Multimétodo exportado.');
+  const state=JSON.parse(JSON.stringify(source));
+  if(!state.id)state.id=idFactory();
+  for(const field of JSON_CASE_ARRAY_FIELDS)if(!Array.isArray(state[field]))state[field]=[];
+  for(const field of ['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'])if(state[field]===undefined||state[field]===null)state[field]='';
+  return state;
+}
+
 function normalizedName(value) {
   return String(value || '').normalize('NFC').trim().toLocaleLowerCase();
 }

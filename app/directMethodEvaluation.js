@@ -1,5 +1,6 @@
 import { REQUISITOS_RULA_OBSERVACION, transformarEntradaObservacionalRULA } from './rulaDatos.js';
 import { calcularREBA } from './modules/reba.js';
+import { calcularRULA } from './modules/rula.js';
 import { calcularNIOSH } from './modules/niosh.js';
 import { PROTOCOLO_886 } from './modules/protocolo886.js';
 
@@ -264,4 +265,41 @@ export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,r
   }
   for(const [key,value] of Object.entries(context))push('contexto.'+key,key,value,'categoría');
   return out;
+}
+
+/** Caso sintético institucional reproducible con resultados reales de los motores. */
+export function crearCasoDemoInstitucional({fecha=new Date().toISOString(),idFactory=()=>globalThis.crypto?.randomUUID?.()||`demo-${Date.now()}-${Math.random().toString(16).slice(2)}`}={}){
+  const prefix=idFactory();
+  const context={side:'AMBOS',armSense:'FLEXION',legs:'BILATERAL_SIMETRICO',activity:'OCASIONAL',force:'2_10',coupling:'REGULAR'};
+  const angles={
+    'rula.cuello.angulo':{valor:18},'rula.tronco.angulo':{valor:28},
+    'rula.ua.izq.angulo':{valor:42},'rula.ua.der.angulo':{valor:48},
+    'rula.antebrazo.izq.angulo':{valor:78},'rula.antebrazo.der.angulo':{valor:82},
+    'rula.muneca.izq.angulo':{valor:12},'rula.muneca.der.angulo':{valor:16},
+  };
+  const directRula=crearEntradaRULADirecta(angles,context),rula=calcularRULA(directRula.entradaMotor);
+  const reba=calcularREBADirecto(angles,context);
+  const beforeTasks=[
+    {H:40,V:50,D:40,A:30,F:1,load:10,duration:'Moderada (1-2h)',coupling:'Regular',unaMano:false,sentadoArrodillado:false,cargaInestable:false,nombre:'Nivel bajo de carro'},
+    {H:45,V:145,D:55,A:45,F:.5,load:10,duration:'Moderada (1-2h)',coupling:'Regular',unaMano:false,sentadoArrodillado:false,cargaInestable:false,nombre:'Apilado en 2.º nivel alto'},
+  ];
+  const cli=calcularNIOSHCompuesto(beforeTasks);
+  const afterTask={H:30,V:75,D:40,A:0,F:.2,load:10,duration:'Moderada (1-2h)',coupling:'Bueno',unaMano:false,sentadoArrodillado:false,cargaInestable:false,nombre:'Levantamiento a un solo nivel'};
+  const after=calcularNIOSH(afterTask);
+  const actionId=`${prefix}-action-cli`,beforeId=`${prefix}-eval-cli-before`,afterId=`${prefix}-eval-li-after`;
+  const snapshot=(id,method,entrada,resultado,metadata={})=>({id,metodo:method.metodo||method,fecha,entrada,resultado,evidenciasIds:[],evidenciaIds:[],evidenciasSnapshot:[],posturasSnapshot:[],posturaIds:[],datosConfirmados:[],datosCapturados:[],ajustes:[],supuestos:[],angulos:[],metadata:{evidenciaIds:[],ajustes:[],supuestos:[],angulos:[],...metadata}});
+  const resultados=[
+    snapshot(`${prefix}-eval-rula`,rula.metodo,directRula.entrada,rula,{condicionesDirectas:context}),
+    snapshot(`${prefix}-eval-reba`,reba.resultado.metodo,reba.entrada,reba.resultado,{condicionesDirectas:context,ladoPuntuado:reba.lado}),
+    snapshot(beforeId,cli.metodo,{tareas:beforeTasks},cli,{condicionesDirectasNIOSH:beforeTasks[0],subtareasNIOSH:beforeTasks}),
+    snapshot(afterId,after.metodo,afterTask,after,{condicionesDirectasNIOSH:afterTask,evaluacionBaseId:beforeId,reevaluacionDeId:beforeId,accionCorrectivaId:actionId}),
+  ];
+  const catalogA=PROTOCOLO_886.find(item=>item.codigo==='A')||{},catalogF=PROTOCOLO_886.find(item=>item.codigo==='F')||{};
+  const action={id:actionId,descripcion:'Eliminación de apilado en 2.º nivel de carro, acercamiento de carga H=30 cm y provisión de EPP biológico completo',estado:'IMPLEMENTADA',fechaRegistro:fecha.slice(0,10),fechaImplementacion:fecha.slice(0,10),responsable:'Higiene y Seguridad — Coordinación de Enfermería',fechaCompromiso:fecha.slice(0,10),evaluacionBaseId:beforeId,metodoBaseId:'NIOSH_LEVANTAMIENTO',evidencias:[],historial:[]};
+  return {
+    id:prefix,creadoEn:fecha,actualizadoEn:fecha,caso:'Clínica / Recolección interna de residuos patogénicos — Carro TYSA',tarea:'Recolección interna y traslado de contenedores de residuos patogénicos',contexto:'Demostración sintética para auditoría de campo. Verificar en sitio pesos, frecuencias, EPP, rutas, condiciones del carro y datos de identificación antes de usar como registro profesional.',empresa:'Clínica Demo — Establecimiento Sanitario',cuit:'30-00000000-0 · DEMO',sector:'Residuos patogénicos / Logística interna',trabajador:'Trabajador/a Demo (identidad ficticia)',profesional:'Profesional Demo — Higiene y Seguridad',matricula:'Matrícula DEMO — no válida',
+    evidencias:[],manifestaciones:[],dudas:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],intentosNIOSH:[],analisisIniciado:true,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[],accionesOcultas:[],comparacionesOcultas:[],
+    observaciones:[{id:`${prefix}-obs-epp`,descripcion:'En la maniobra demostrativa se requiere verificar protección ocular/facial, camisolín impermeable, guantes de puño largo y calzado de seguridad ante riesgo biológico y caída de objetos.',texto:'En la maniobra demostrativa se requiere verificar protección ocular/facial, camisolín impermeable, guantes de puño largo y calzado de seguridad ante riesgo biológico y caída de objetos.',clasificacion:'OBSERVADO',estadoValidacion:'CONFIRMADO',confirmado:true,confirmadoPor:'PROFESIONAL',fecha,metodosRelacionados:['NIOSH']},{id:`${prefix}-obs-carro`,descripcion:'La estiba en un segundo nivel alto y la distancia horizontal de toma se consideran condiciones iniciales de la demostración para verificar en campo.',texto:'La estiba en un segundo nivel alto y la distancia horizontal de toma se consideran condiciones iniciales de la demostración para verificar en campo.',clasificacion:'OBSERVADO',estadoValidacion:'CONFIRMADO',confirmado:true,confirmadoPor:'PROFESIONAL',fecha,metodosRelacionados:['NIOSH','RULA','REBA']}],
+    factores:[{...catalogA,id:`${prefix}-factor-A`,estado:'CONFIRMADO POR PROFESIONAL',confirmado:true,confirmadoPor:'PROFESIONAL',fecha},{...catalogF,id:`${prefix}-factor-F`,estado:'CONFIRMADO POR PROFESIONAL',confirmado:true,confirmadoPor:'PROFESIONAL',fecha}],resultados,accionesCorrectivas:[action],vinculosSeguimiento:[{reevaluacionId:afterId,evaluacionBaseId:beforeId,accionCorrectivaId:actionId,fecha}],
+  };
 }

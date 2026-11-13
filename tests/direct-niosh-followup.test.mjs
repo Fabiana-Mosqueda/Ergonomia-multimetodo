@@ -28,7 +28,7 @@ test('Calcular NIOSH registra la evaluación en seguimiento y permite vincular u
  context.$=id=>elements.get(id);
  const followup=between('function etiquetaEvaluacion(evaluacion,index){','\nfunction vinculosSeguimientoParaNuevaEvaluacion(');
  const handler=between("$('directCalcNiosh').onclick=async()=>{", "\n$('calcNioshBtn').onclick=async()=>{");
- const cycleHandler=between("$('linkPreventiveCycleBtn').onclick=async()=>{", "\n['caso','tarea','contexto'].forEach");
+ const cycleHandler=between("$('linkPreventiveCycleBtn').onclick=async()=>{", "\n['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'].forEach");
  const selectLatest=between('function seleccionarUltimaEvaluacionComoBase(){','\nasync function registrarAccionCorrectivaDesdeUI(');
  const actionHandler=between('async function registrarAccionCorrectivaDesdeUI(){','\nfunction render(){');
  const syncData=between('function registrarDatosDirectosConfirmados(metodo,values,evidenciaId){','\nfunction registrarEdicionClasificacionIA(');

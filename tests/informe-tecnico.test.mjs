@@ -33,7 +33,7 @@ function crearHarnessInforme({state=crearStateInforme(),saveCase=async snapshot=
   const events=[],generatedStates=[],objectURLs=new Map();
   const button={disabled:false,textContent:'Descargar informe técnico del caso',attributes:new Map(),getAttribute(name){return this.attributes.has(name)?this.attributes.get(name):null},setAttribute(name,value){this.attributes.set(name,value)},removeAttribute(name){this.attributes.delete(name)}};
   const status={textContent:''},savedCases={value:''};
-  const fields={caso:{value:'Caso actualizado desde el formulario'},tarea:{value:'Tarea visible actualizada'},contexto:{value:'Contexto visible actualizado'}};
+  const fields={caso:{value:'Caso actualizado desde el formulario'},tarea:{value:'Tarea visible actualizada'},contexto:{value:'Contexto visible actualizado'},empresa:{value:'Empresa actualizada'},cuit:{value:'30-12345678-9'},sector:{value:'Sector actualizado'},trabajador:{value:'Persona evaluada'},profesional:{value:'Profesional actuante'},matricula:{value:'M-123'}};
   const link={href:'',download:'',click(){events.push('download');if(clickError)throw clickError}};
   const lookup={technicalReportBtn:button,technicalReportStatus:status,savedCases,...fields};
   const context={
