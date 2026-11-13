@@ -8,9 +8,9 @@ import {generarInformeTecnicoHTML} from '../app/informeTecnico.js';
 const indexHTML=readFileSync(new URL('../app/index.html',import.meta.url),'utf8');
 
 test('el informe incluye identificación institucional normativa, firma y botón de impresión ocultable',()=>{
- const state={caso:'Caso institucional',tarea:'Traslado',empresa:'Clínica Demo',cuit:'30-00000000-0 · DEMO',sector:'Residuos',trabajador:'Persona Demo',profesional:'Profesional Demo',matricula:'Matrícula DEMO'};
+ const state={caso:'Caso institucional',tarea:'Traslado',empresa:'Logística Demo',cuit:'30-00000000-0 · DEMO',sector:'Depósito',trabajador:'Persona Demo',profesional:'Profesional Demo',matricula:'Matrícula DEMO'};
  const html=generarInformeTecnicoHTML(state);
- for(const value of ['Clínica Demo','30-00000000-0 · DEMO','Residuos','Persona Demo','Profesional Demo','Matrícula DEMO'])assert.ok(html.includes(value));
+ for(const value of ['Logística Demo','30-00000000-0 · DEMO','Depósito','Persona Demo','Profesional Demo','Matrícula DEMO'])assert.ok(html.includes(value));
  assert.match(html,/Resolución SRT 886\/15/);
  assert.match(html,/Firma y sello del Profesional en Higiene y Seguridad \/ Ergonomía/);
  assert.match(html,/window\.print\(\)/);
@@ -46,7 +46,10 @@ test('importar un JSON redondea el modelo sin perder el historial longitudinal',
 
 test('el caso demo calcula REBA, RULA y un ciclo real de CLI compuesto a LI simple',()=>{
  const demo=crearCasoDemoInstitucional({fecha:'2026-11-13T12:00:00.000Z'});
- assert.match(demo.caso,/Clínica \/ Recolección interna de residuos patogénicos — Carro TYSA/);
+ assert.equal(demo.caso,'Logística Andina S.A. — Estiba manual de cajas de insumos en carro de picking');
+ assert.equal(demo.empresa,'Logística Andina S.A.');
+ assert.equal(demo.sector,'Depósito y Expedición');
+ assert.doesNotMatch(JSON.stringify(demo),/cl[ií]nica|hospital|residuos patog[eé]nicos/i,'el texto completo del caso demo permanece neutral industrial/logístico');
  assert.deepEqual(demo.resultados.map(item=>item.metodo.id),['RULA','REBA','NIOSH_LEVANTAMIENTO','NIOSH_LEVANTAMIENTO']);
  const [rula,reba,before,after]=demo.resultados;
  assert.ok(rula.resultado.valorPrincipal>=1&&rula.resultado.valorPrincipal<=7);
@@ -54,6 +57,7 @@ test('el caso demo calcula REBA, RULA y un ciclo real de CLI compuesto a LI simp
  assert.equal(before.resultado.detalle.tareas.length,2);
  assert.ok(before.resultado.detalle.CLI>after.resultado.detalle.LI);
  assert.equal(demo.accionesCorrectivas[0].estado,'IMPLEMENTADA');
+ assert.match(demo.accionesCorrectivas[0].descripcion,/carro de picking.*H=30 cm/i);
  assert.equal(demo.vinculosSeguimiento[0].evaluacionBaseId,before.id);
  assert.equal(demo.vinculosSeguimiento[0].reevaluacionId,after.id);
  assert.equal(demo.vinculosSeguimiento[0].accionCorrectivaId,demo.accionesCorrectivas[0].id);
