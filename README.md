@@ -1,36 +1,51 @@
 # Ergonomía Multimétodo
 
-Plataforma experimental para análisis y gestión ergonómica multimétodo, adaptada al contexto profesional argentino.
+Plataforma experimental de evaluación y gestión ergonómica multimétodo, asistida por visión artificial e IA y adaptada al contexto profesional argentino. Integra como marco de trazabilidad la **Res. SRT 886/2015**, junto con la **Res. MTEySS 295/2003** y referencias nacionales e internacionales aplicables.
+
+🔗 **Demo en producción:** [ergonomia-multimetodo.vercel.app](https://ergonomia-multimetodo.vercel.app) — incluye el botón «⚡ Cargar caso demo (Auditoría completa)» para iniciar una demostración logística en un clic.
 
 ## Propósito
 
-La unidad de análisis es el trabajo real. El sistema organiza la trazabilidad desde la evidencia hasta la mejora, usando la Res. SRT 886/2015 como columna vertebral argentina y conectándola con métodos específicos de evaluación.
+La unidad de análisis es el trabajo real. La plataforma organiza la trazabilidad desde la evidencia del puesto hasta la medida correctiva y la reevaluación posterior, usando la **Res. SRT 886/2015** como columna vertebral argentina y conectándola con métodos específicos de evaluación.
 
 ## Principio rector
 
 **La IA propone; el algoritmo calcula; el profesional valida, interpreta y decide.**
 
-La IA no decide el método de forma autoritativa ni transforma una estimación visual en una medición.
+La IA no decide el método de forma autoritativa ni transforma una estimación visual en una medición instrumental.
 
-## Flujo
+## Flujo de trabajo
 
-CASO → TAREA → CONTEXTO → EVIDENCIA → OBSERVACIÓN → FACTORES 886 → VALIDACIÓN PROFESIONAL → DATOS REQUERIDOS → DATOS CONFIRMADOS → MOTOR DE APLICABILIDAD → ELECCIÓN PROFESIONAL → CÁLCULO → RESULTADO CONGELADO → MEDIDAS → SEGUIMIENTO
+`CASO INSTITUCIONAL` → `TAREA Y CONTEXTO` → `EVIDENCIA` → `OBSERVACIÓN E IA VISUAL` → `FACTORES 886` → `VALIDACIÓN PROFESIONAL` → `DATOS PARA EL MÉTODO` → `APLICABILIDAD` → `CÁLCULO` → `RESULTADO HISTÓRICO` → `ACCIÓN PREVENTIVA` → `REEVALUACIÓN` → `INFORME TÉCNICO`
 
-## Qué ya incorpora
+## Capacidades actuales
 
-- Res. SRT 886/2015 como marco de entrada y trazabilidad.
-- Evidencia múltiple por tarea.
-- Separación de observación, manifestación, duda, seguridad y dato de cálculo.
-- RULA, REBA y NIOSH como módulos independientes.
-- Snapshots de resultados.
-- Motor inicial de aplicabilidad.
-- Catálogo normativo inicial y versionado explícito.
-- Preparación para perfil individual, organización del trabajo, exposición y relación persona–tarea.
+- **Encabezado institucional Res. SRT 886/15:** identificación de empresa/establecimiento, CUIT, sector o puesto, trabajador/a, profesional actuante y matrícula, disponible en el caso y en la cabecera del informe técnico.
+- **Trazabilidad Res. SRT 886/2015:** observaciones, validación profesional, factores de riesgo, datos metodológicos, aplicabilidad, medidas y resultados conservados en el historial.
+- **Evidencia y postura 2D/3D:** registro de evidencia fotográfica, estimaciones locales de postura y visor 3D interactivo rotable 360° con vistas rápidas. Ante oclusión, reconstruye por simetría anatómica los segmentos del lado no visible y distingue los trazos reconstruidos.
+- **Asistencia visual con IA:** propuestas de observaciones y factores 886, con revisión profesional y auditoría contextual de EPP y condiciones de seguridad.
+- **Motores directos RULA y REBA:** cálculos desde la evidencia y las condiciones contextuales confirmadas por el profesional.
+- **NIOSH Simple y Levantamiento Compuesto CLI:** cálculo directo de la Ecuación NIOSH Revisada para una tarea o para levantamientos multitarea mediante el **Composite Lifting Index (CLI)**. El resultado compuesto conserva FIRWL, FILI, STRWL y STLI por subtarea, ordena las tareas por estrés y muestra la tarea crítica líder.
+- **Diagnóstico de multiplicadores NIOSH:** presenta HM, VM, DM, AM, FM y CM, resalta el menor como cuello de botella y propone una orientación preventiva asociada.
+- **Seguimiento longitudinal:** ciclo `Antes → Acción → Después`, con evaluación base, acción correctiva, responsable, estado e implementación, reevaluación vinculada, comparación cuantitativa y variación del riesgo.
+- **Portabilidad de casos:** importación y exportación JSON de datos. Para transferir también los archivos originales y preparados de evidencia, se ofrece el paquete ZIP de caso completo.
+- **Caso Demo logístico en 1 clic:** «Logística Andina S.A. — Estiba manual de cajas de insumos en carro de picking», sector «Depósito y Expedición», con resultados RULA, REBA y NIOSH CLI antes/después. Sus datos e identificaciones son ficticios y el escenario es demostrativo.
+- **Informe técnico HTML:** encabezado institucional, evidencias disponibles, resultados y comparaciones antes/después, bloque de firma y sello profesional y botón «Imprimir / Guardar como PDF».
 
-## Referencias técnicas de arquitectura
+## Referencias técnicas
 
-El motor toma como antecedentes la lógica de selección y uso de normas de ISO/TR 12295:2014 y la optimización de carga musculoesquelética de ISO/TS 20646:2014. Para trabajo repetitivo de miembros superiores se prevé actualizar el catálogo a ISO 11228-3:2026.
+La arquitectura toma como antecedentes la lógica de selección y uso de normas de **ISO/TR 12295:2014** y la optimización de carga musculoesquelética de **ISO/TS 20646:2014**. El catálogo normativo del proyecto incluye **ISO 11228-1:2021**, **ISO 11228-2:2007 + Amd 1:2022**, **ISO 11228-3:2026** e **ISO 11226:2000**.
 
-## Estado
+Para levantamiento manual, el motor toma como referencia la **Ecuación NIOSH Revisada** y su manual de aplicaciones, **DHHS (NIOSH) Publication No. 94-110**, que describe también el método compuesto CLI.
 
-MVP en evolución. No debe presentarse como software de certificación ni como dictamen pericial automático. La validez profesional depende de la correcta selección, ingreso, documentación y verificación de los datos y métodos utilizados.
+## Verificación
+
+La suite automatizada de unidad e integración registra **211 pruebas aprobadas, 0 fallidas** en la última ejecución verificada. Se puede ejecutar con:
+
+```bash
+node --test
+```
+
+## Estado y alcance
+
+Prototipo funcional en evolución. Es una herramienta de soporte a la decisión técnica; no debe presentarse como software de certificación ni dictamen pericial automático. La validez de cada evaluación depende de la selección del método, la calidad de los datos y evidencias, y la verificación e interpretación del profesional competente.
