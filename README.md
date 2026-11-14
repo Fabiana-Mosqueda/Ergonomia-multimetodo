@@ -49,3 +49,7 @@ node --test
 ## Estado y alcance
 
 Prototipo funcional en evolución. Es una herramienta de soporte a la decisión técnica; no debe presentarse como software de certificación ni dictamen pericial automático. La validez de cada evaluación depende de la selección del método, la calidad de los datos y evidencias, y la verificación e interpretación del profesional competente.
+
+## Propiedad intelectual y autoría
+
+© 2026 Fabiana Mosqueda — Todos los derechos reservados. Desarrollo tecnológico propio protegido por Ley 11.723 de Propiedad Intelectual. Prohibida su reproducción, distribución o uso comercial sin autorización expresa de la autora.
