@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crearEntradaRULADirecta, calcularREBADirecto, crearEntradaNIOSHDirecta, datosObservacionalesDirectos, normalizarSnapshotEvaluacionDirecta, categoriaRiesgoNIOSH, formatearNIOSH, confirmarPropuestasDelMetodo, etiquetaPuntajeEvaluacion, etiquetaRiesgoEvaluacion, compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion } from '../app/directMethodEvaluation.js';
+import { crearEntradaRULADirecta, calcularREBADirecto, crearEntradaNIOSHDirecta, datosObservacionalesDirectos, normalizarSnapshotEvaluacionDirecta, categoriaRiesgoNIOSH, formatearNIOSH, confirmarPropuestasDelMetodo, confirmarPropuestasRelacionadas, etiquetaPuntajeEvaluacion, etiquetaRiesgoEvaluacion, compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion } from '../app/directMethodEvaluation.js';
 import { calcularRULA } from '../app/modules/rula.js';
 import { calcularNIOSH } from '../app/modules/niosh.js';
 
@@ -23,14 +23,20 @@ test('la entrada rápida NIOSH mapea perfiles editables al motor oficial',()=>{
   assert.equal(calcularNIOSH(task).metodo.id,'NIOSH_LEVANTAMIENTO');
 });
 
-test('confirma solo observaciones y factores pendientes vinculados al método calculado',()=>{
+test('devuelve propuestas relacionadas sin confirmarlas hasta una acción explícita',()=>{
   const state={observaciones:[
     {id:'o1',metodosRelacionados:['RULA'],clasificacion:'ESTIMADO',estadoValidacion:'PENDIENTE'},
     {id:'o2',metodosRelacionados:['NIOSH'],clasificacion:'OBSERVADO',estadoValidacion:'PENDIENTE'},
     {id:'o3',metodosRelacionados:['RULA'],clasificacion:'NO_DETERMINABLE',estadoValidacion:'PENDIENTE'},
   ],factores:[{codigo:'F',estado:'PROPUESTA IA'},{codigo:'A',estado:'PROPUESTA IA'}]};
   const result=confirmarPropuestasDelMetodo(state,'RULA');
-  assert.deepEqual(result,{observaciones:1,factores:1});
+  assert.equal(result.observaciones.length,1);
+  assert.equal(result.factores.length,1);
+  assert.equal(result.metodo,'RULA');
+  assert.equal(state.observaciones[0].estadoValidacion,'PENDIENTE');
+  assert.equal(state.factores[0].estado,'PROPUESTA IA');
+  const confirmed=confirmarPropuestasRelacionadas(state,'RULA',result);
+  assert.deepEqual({observaciones:confirmed.observaciones,factores:confirmed.factores},{observaciones:1,factores:1});
   assert.equal(state.observaciones[0].clasificacion,'OBSERVADO');
   assert.equal(state.observaciones[0].estadoValidacion,'CONFIRMADO');
   assert.equal(state.observaciones[1].estadoValidacion,'PENDIENTE');

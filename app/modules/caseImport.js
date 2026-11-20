@@ -10,14 +10,29 @@ const JSON_CASE_ARRAY_FIELDS = Object.freeze([
   'vinculosSeguimiento','accionesOcultas','comparacionesOcultas','exposiciones','taskMatrix',
   'medidas','seguimiento','corridasIA'
 ]);
+const ORIGENES_REVISION_IMPORTACION = new Set(['MANIFESTACION_A_VERIFICAR','SUPUESTO_NEUTRO']);
+
+function advertirYDegradarDatos(datos) {
+  const conteo = new Map();
+  const normalizados = (Array.isArray(datos) ? datos : []).map(dato => {
+    if (!ORIGENES_REVISION_IMPORTACION.has(dato?.origen)) return dato;
+    conteo.set(dato.origen, (conteo.get(dato.origen) || 0) + 1);
+    return { ...dato, confirmado: false, supuesto: dato.origen === 'SUPUESTO_NEUTRO' || dato.supuesto === true };
+  });
+  const warnings = [...conteo].map(([origen, cantidad]) => `${cantidad} dato(s) con origen ${origen} quedaron pendientes de revisión profesional.`);
+  return { datos: normalizados, warnings };
+}
 
 /** Restores a data-only JSON export without requiring image files or a ZIP package. */
-export function normalizarCasoJSON(snapshot,{idFactory=()=>crypto.randomUUID()}={}){
+export function normalizarCasoJSON(snapshot,{idFactory=()=>crypto.randomUUID(),onWarnings=()=>{}}={}){
   const source=snapshot?.state&&typeof snapshot.state==='object'&&!Array.isArray(snapshot.state)?snapshot.state:snapshot;
   if(!source||typeof source!=='object'||Array.isArray(source)||!['caso','tarea','evidencias','resultados','observaciones','factores'].some(key=>Object.hasOwn(source,key)))throw new TypeError('El archivo no parece un caso Ergonomía Multimétodo exportado.');
   const state=JSON.parse(JSON.stringify(source));
   if(!state.id)state.id=idFactory();
   for(const field of JSON_CASE_ARRAY_FIELDS)if(!Array.isArray(state[field]))state[field]=[];
+  const revision = advertirYDegradarDatos(state.datos);
+  state.datos = revision.datos;
+  onWarnings(revision.warnings);
   for(const field of ['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'])if(state[field]===undefined||state[field]===null)state[field]='';
   return state;
 }
@@ -78,8 +93,8 @@ export async function diagnosticarArchivosImportacion(files, emptyState) {
     : 'ninguna';
   const expectedSummary = list(expectedFiles.map(item => `${item.label}: ${item.name}`));
   const missingSummary = list(prepared.missingFiles);
-  const message = `${header} Evidencias fotográficas esperadas (${expectedFiles.length}): ${expectedSummary}. Fotografías asociadas (${associatedFiles.length}): ${associationSummary}. Faltantes: ${missingSummary}.`;
-  return { ok: prepared.missingFiles.length === 0, prepared, expectedFiles, associatedFiles, missingFiles: prepared.missingFiles, message };
+  const message = `${header} Evidencias fotográficas esperadas (${expectedFiles.length}): ${expectedSummary}. Fotografías asociadas (${associatedFiles.length}): ${associationSummary}. Faltantes: ${missingSummary}.${prepared.warnings?.length ? ` Advertencias: ${prepared.warnings.join(' ')}` : ''}`;
+  return { ok: prepared.missingFiles.length === 0, prepared, expectedFiles, associatedFiles, missingFiles: prepared.missingFiles, warnings: prepared.warnings || [], message };
 }
 
 export function prepararImportacionCaso(snapshot, files, emptyState, { idFactory = () => crypto.randomUUID(), now = new Date().toISOString() } = {}) {
@@ -129,10 +144,13 @@ export function prepararImportacionCaso(snapshot, files, emptyState, { idFactory
   state.creadoEn = state.creadoEn || now;
   state.actualizadoEn = now;
   state.evidencias = json.evidencias.map(evidence => ({ ...evidence, previewUrl: '' }));
+  const revision = advertirYDegradarDatos(state.datos);
+  state.datos = revision.datos;
   return {
     state,
     attachments,
     missingFiles: [],
+    warnings: revision.warnings,
     unusedFiles: selectedFiles.filter(file => file.type?.startsWith('image/') && !attachments.some(item => item.file === file)).map(file => file.name)
   };
 }

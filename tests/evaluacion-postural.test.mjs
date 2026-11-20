@@ -225,6 +225,7 @@ test('confirmar revisión 2D registra segmentos y precarga datos observacionales
     render: () => { rendered++; },
     guardarBorradorAhora: async () => { saved++; return true; },
     $: () => null,
+    document: { querySelectorAll: () => [{ dataset: { reviewEstimatesConfirmation: 'ev-1' }, checked: true }] },
     rulaScopeEvidenceId:null,rebaScopeEvidenceId:null,
     crypto:{randomUUID:()=>`dato-${state.datos.length+1}`},
     Date,
@@ -233,7 +234,10 @@ test('confirmar revisión 2D registra segmentos y precarga datos observacionales
   await context.confirmarRevisionEstimacionPose('ev-1', 'rula.tronco.angulo');
   assert.equal(estimate.estadoRevision, 'REVISION_CONFIRMADA_2D');
   assert.ok(estimate.revisadaEn);
+  assert.equal(estimate.confirmadoPor,'PROFESIONAL');
+  assert.equal(estimate.fechaConfirmacion,estimate.revisadaEn);
   assert.equal(state.datos.length, 2);
+  assert.ok(state.datos.every(item=>item.confirmadoPor==='PROFESIONAL'&&item.fechaConfirmacion));
   assert.deepEqual(state.datos.map(item=>[item.metodo,item.variable,item.origen,item.valor]),[
     ['RULA','rula.tronco.angulo','OBSERVACION_CONFIRMADA',12.3],
     ['REBA','reba.tronco.angulo','OBSERVACION_CONFIRMADA',12.3],

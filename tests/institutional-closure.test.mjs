@@ -25,7 +25,7 @@ test('el formulario institucional sincroniza los campos y ofrece importación JS
  assert.match(indexHTML,/id="demoCaseBtn"[^>]*>⚡ Cargar caso demo \(Auditoría completa\)/);
  assert.equal((indexHTML.match(/class="secondary import-json-trigger">📂 Importar caso JSON/g)||[]).length,2);
  assert.match(indexHTML,/id="caseJsonInput" type="file" accept="\.json,application\/json"/);
- assert.match(indexHTML,/normalizarCasoJSON\(parsed\)/);
+ assert.match(indexHTML,/normalizarCasoJSON\(parsed,\{onWarnings:value=>advertencias=value\}\)/);
  assert.match(indexHTML,/cargarCamposCasoEnFormulario\(\);autosaveEnabled=true;render\(\)/);
  assert.match(indexHTML,/await guardarBorradorAhora\(\)/);
 });

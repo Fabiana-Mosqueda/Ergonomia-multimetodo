@@ -15,7 +15,7 @@ export const CATALOGO_METODOS = Object.freeze([
   },
   {
     id:"REBA", nombre:"REBA", tipoResultado:"escala_riesgo",
-    requiere:["postura_cuello","postura_tronco","postura_miembros_inferiores","postura_miembros_superiores","fuerza_carga","acoplamiento","actividad"],
+    requiere:["postura_cuello","postura_tronco","postura_miembros_inferiores","postura_miembros_superiores","fuerza_carga","reba_acoplamiento","actividad"],
     factores:["F"],
     senales:["POSTURA","ALCANCE","MIEMBROS_SUPERIORES"],
     notas:["La tarea debe representarse mediante postura(s) seleccionadas por duración, frecuencia o desviación; el método no sustituye la caracterización de exposición."]

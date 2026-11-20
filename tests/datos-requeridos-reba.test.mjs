@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {datosConfirmadosPorMetodo, faltantesMetodo, marcadoresREBAAplicabilidad, REQUISITOS_METODO} from '../app/datosRequeridos.js';
+import {datosConfirmadosPorMetodo, faltantesMetodo, marcadoresREBAAplicabilidad, marcadoresRULAAplicabilidad, detectarConflictosDatos, REQUISITOS_METODO} from '../app/datosRequeridos.js';
 
 const dato=(variable,valor,unidad='kg',extra={})=>({id:variable,variable,valor,unidad,confirmado:true,metodo:null,origen:'MEDICION_INSTRUMENTAL',...extra});
 
@@ -50,10 +50,27 @@ test('el motor recibe cada grupo REBA como presente solo cuando todos sus datos 
   const mapa=Object.fromEntries(REQUISITOS_METODO.REBA.map(r=>[r.key,{confirmado:true}]));
   assert.deepEqual(marcadoresREBAAplicabilidad(mapa),{
     postura_cuello:true,postura_tronco:true,postura_miembros_inferiores:true,
-    postura_miembros_superiores:true,fuerza_carga:true,acoplamiento:true,actividad:true
+    postura_miembros_superiores:true,fuerza_carga:true,reba_acoplamiento:true,actividad:true
   });
   delete mapa['reba.tronco.angulo'];
   const parcial=marcadoresREBAAplicabilidad(mapa);
   assert.equal(parcial.postura_tronco,undefined);
   assert.equal(parcial.postura_cuello,true);
+});
+
+test('excluye manifestaciones y supuestos, y bloquea variables con valores confirmados en conflicto',()=>{
+  const datos=[
+    {metodo:'RULA',variable:'rula.tronco.angulo',valor:10,unidad:'°',origen:'OBSERVACION_CONFIRMADA',confirmado:true},
+    {metodo:'RULA',variable:'rula.tronco.angulo',valor:20,unidad:'°',origen:'OBSERVACION_CONFIRMADA',confirmado:true},
+    {metodo:'RULA',variable:'rula.cuello.angulo',valor:5,unidad:'°',origen:'SUPUESTO_NEUTRO',confirmado:true},
+    {metodo:'RULA',variable:'rula.ua.izq.angulo',valor:30,unidad:'°',origen:'MANIFESTACION_A_VERIFICAR',confirmado:true},
+  ];
+  const conflictos=detectarConflictosDatos(datos,'RULA');
+  assert.equal(conflictos.length,1);
+  assert.equal(conflictos[0].variable,'rula.tronco.angulo');
+  const confirmados=datosConfirmadosPorMetodo(datos,'RULA');
+  assert.equal(confirmados['rula.tronco.angulo'],undefined);
+  assert.equal(confirmados['rula.cuello.angulo'],undefined);
+  assert.equal(confirmados['rula.ua.izq.angulo'],undefined);
+  assert.equal(marcadoresRULAAplicabilidad(confirmados).postura_tronco,undefined);
 });

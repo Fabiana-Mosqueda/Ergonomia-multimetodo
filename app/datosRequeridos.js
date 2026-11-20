@@ -60,25 +60,71 @@ const REUSO_MASA_KG = Object.freeze({
   NIOSH: {'niosh.peso_carga':['peso_carga','reba.carga.kg']}
 });
 
+const ORIGENES_NO_CONFIRMATORIOS = new Set(['MANIFESTACION_A_VERIFICAR', 'SUPUESTO_NEUTRO']);
+
+function datoConfirmadoElegible(dato) {
+  return dato?.confirmado === true && !ORIGENES_NO_CONFIRMATORIOS.has(dato.origen);
+}
+
+function claveValorDato(dato) {
+  const unidad = String(dato?.unidad || '').trim().toLowerCase();
+  const valor = dato?.valor;
+  if (typeof valor === 'boolean') return `boolean:${valor}|${unidad}`;
+  if (typeof valor === 'number' || typeof valor === 'string' && valor.trim() !== '') {
+    const numero = Number(valor);
+    if (Number.isFinite(numero)) return `number:${numero}|${unidad}`;
+  }
+  return `${typeof valor}:${String(valor)}|${unidad}`;
+}
+
+function filtrarPorAlcance(datos, alcance) {
+  if (!alcance || typeof alcance !== 'object' || !Object.hasOwn(alcance, 'evidenciaId')) return datos;
+  const evidenciaId = alcance.evidenciaId || '';
+  return datos.filter(dato => {
+    const evidencias = Array.isArray(dato?.evidencias) ? dato.evidencias.filter(Boolean) : [];
+    return evidenciaId ? evidencias.includes(evidenciaId) : evidencias.length === 0;
+  });
+}
+
+export function detectarConflictosDatos(datos, metodo, alcance = null) {
+  const relevantReuse = new Set(Object.values(REUSO_MASA_KG[metodo] || {}).flat());
+  const registros = filtrarPorAlcance(Array.isArray(datos) ? datos : [], alcance)
+    .filter(datoConfirmadoElegible)
+    .filter(dato => metodo == null || dato.metodo === metodo || relevantReuse.has(dato.variable));
+  const grupos = new Map();
+  for (const registro of registros) {
+    const key = registro.variable;
+    if (!key) continue;
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(registro);
+  }
+  return [...grupos.entries()].flatMap(([variable, items]) => {
+    if (new Set(items.map(claveValorDato)).size < 2) return [];
+    return [{
+      metodo,
+      variable,
+      valores: items.map(item => ({ id: item.id || null, valor: item.valor, unidad: item.unidad || '', origen: item.origen || '' })),
+      mensaje: `Hay valores confirmados distintos para ${variable}; revisalos y resolvé el conflicto antes de calcular.`
+    }];
+  });
+}
+
 export function datosConfirmadosPorMetodo(datos, metodo, alcance=null){
-  let registros=Array.isArray(datos)?datos:[];
+  let registros=filtrarPorAlcance(Array.isArray(datos)?datos:[],alcance);
   // El alcance es opcional para no alterar lectores legacy. RULA lo usa para
   // evitar mezclar datos posturales de evidencias distintas en un cálculo.
-  if(alcance&&typeof alcance==='object'&&Object.hasOwn(alcance,'evidenciaId')){
-    const evidenciaId=alcance.evidenciaId||'';
-    registros=registros.filter(d=>{
-      const evidencias=Array.isArray(d?.evidencias)?d.evidencias.filter(Boolean):[];
-      return evidenciaId?evidencias.includes(evidenciaId):evidencias.length===0;
-    });
+  const conflictos=new Set(detectarConflictosDatos(registros,metodo).map(item=>item.variable));
+  const porVariable=new Map();
+  for(const dato of registros.filter(item=>datoConfirmadoElegible(item)&&item.metodo===metodo)){
+    if(!conflictos.has(dato.variable))porVariable.set(dato.variable,[...(porVariable.get(dato.variable)||[]),dato]);
   }
-  const confirmados=Object.fromEntries(registros
-    .filter(d=>d.confirmado===true && d.metodo===metodo)
-    .map(d=>[d.variable,d]));
+  const confirmados={};
+  for(const [variable,items] of porVariable)confirmados[variable]=items.at(-1);
   for(const [destino,variables] of Object.entries(REUSO_MASA_KG[metodo]||{})){
     if(confirmados[destino])continue;
-    const candidatos=registros.filter(d=>d.confirmado===true && d.metodo!==metodo &&
+    const candidatos=registros.filter(d=>datoConfirmadoElegible(d) && d.metodo!==metodo &&
       variables.includes(d.variable) && String(d.unidad||'').trim().toLowerCase()==='kg' &&
-      Number.isFinite(Number(d.valor)) && Number(d.valor)>0);
+      Number.isFinite(Number(d.valor)) && Number(d.valor)>0 && !conflictos.has(d.variable));
     if(candidatos.length===1)confirmados[destino]=candidatos[0];
   }
   return confirmados;
@@ -90,13 +136,34 @@ const CAMPOS_REBA_APLICABILIDAD = Object.freeze({
   postura_miembros_inferiores:['reba.piernas.apoyo','reba.piernas.flexion'],
   postura_miembros_superiores:['reba.brazoSuperior.angulo','reba.brazoSuperior.sentido','reba.brazoSuperior.hombroElevado','reba.brazoSuperior.abduccion','reba.brazoSuperior.apoyo','reba.antebrazo.angulo','reba.muneca.angulo','reba.muneca.desviacion'],
   fuerza_carga:['reba.carga.kg','reba.carga.brusca'],
-  acoplamiento:['reba.acoplamiento'],
+  reba_acoplamiento:['reba.acoplamiento'],
   actividad:['reba.actividad.estatica','reba.actividad.repetitiva','reba.actividad.cambiosRapidos']
 });
 
 export function marcadoresREBAAplicabilidad(datosConfirmados={}){
   return Object.fromEntries(Object.entries(CAMPOS_REBA_APLICABILIDAD)
     .filter(([,keys])=>keys.every(key=>datosConfirmados[key]?.confirmado===true))
+    .map(([grupo])=>[grupo,true]));
+}
+
+const CAMPOS_RULA_APLICABILIDAD = Object.freeze({
+  postura_cuello:['rula.cuello.angulo','rula.cuello.sentido','rula.cuello.rotacion','rula.cuello.lateral'],
+  postura_tronco:['rula.tronco.angulo','rula.tronco.sentido','rula.tronco.rotacion','rula.tronco.lateral'],
+  postura_miembros_superiores:[
+    'rula.ua.izq.angulo','rula.ua.der.angulo','rula.ua.izq.sentido','rula.ua.der.sentido',
+    'rula.ua.izq.hombroElevado','rula.ua.der.hombroElevado','rula.ua.izq.abduccion','rula.ua.der.abduccion',
+    'rula.ua.izq.apoyo','rula.ua.der.apoyo','rula.antebrazo.izq.angulo','rula.antebrazo.der.angulo',
+    'rula.antebrazo.izq.posicion','rula.antebrazo.der.posicion','rula.muneca.izq.angulo','rula.muneca.der.angulo',
+    'rula.muneca.izq.desviacion','rula.muneca.der.desviacion','rula.giroMuneca.izq','rula.giroMuneca.der'
+  ],
+  postura_miembros_inferiores:['rula.piernas'],
+  uso_muscular:['rula.actividad.estatica','rula.actividad.repetitiva'],
+  fuerza_carga:['rula.fuerza']
+});
+
+export function marcadoresRULAAplicabilidad(datosConfirmados={}){
+  return Object.fromEntries(Object.entries(CAMPOS_RULA_APLICABILIDAD)
+    .filter(([,keys])=>keys.every(key=>datoConfirmadoElegible(datosConfirmados[key])))
     .map(([grupo])=>[grupo,true]));
 }
 

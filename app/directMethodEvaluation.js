@@ -4,24 +4,39 @@ import { calcularRULA } from './modules/rula.js';
 import { calcularNIOSH } from './modules/niosh.js';
 import { PROTOCOLO_886 } from './modules/protocolo886.js';
 
-/** Confirma solo propuestas pendientes explícitamente asociadas al método calculado. */
+/** Devuelve propuestas pendientes relacionadas; no produce confirmaciones. */
 export function confirmarPropuestasDelMetodo(state,metodo){
   const method=String(metodo||'').replace('_LEVANTAMIENTO','');
   const aliases=method==='NIOSH'?['NIOSH','NIOSH_LEVANTAMIENTO']:[method];
   const relacionados=value=>Array.isArray(value)?aliases.some(alias=>value.includes(alias)):typeof value==='string'&&aliases.includes(value);
-  let observaciones=0,factores=0;
+  const observaciones=[];
+  const factores=[];
   for(const item of Array.isArray(state?.observaciones)?state.observaciones:[]){
     const linked=relacionados(item.metodo)||relacionados(item.metodosRelacionados)||relacionados(item.metodos)||relacionados(item.metodoRelacionado)||relacionados(item.metodoSugerido)||relacionados(item.metodosSugeridos);
     if(!linked||item.estadoValidacion!=='PENDIENTE'||['NO_DETERMINABLE','NO DETERMINABLE'].includes(item.clasificacion))continue;
-    item.clasificacion='OBSERVADO';item.estadoValidacion='CONFIRMADO';item.confirmado=true;item.confirmadoPor='PROFESIONAL';observaciones++;
+    observaciones.push(item);
   }
   for(const item of Array.isArray(state?.factores)?state.factores:[]){
     const catalog=PROTOCOLO_886.find(entry=>entry.codigo===item.codigo);
     const linked=relacionados(item.metodosRelacionados)||relacionados(catalog?.metodosRelacionados);
     if(!linked||!['PROPUESTA IA','PENDIENTE','POTENCIAL_PENDIENTE'].includes(item.estado))continue;
-    item.estado='CONFIRMADO POR PROFESIONAL';item.confirmado=true;item.confirmadoPor='PROFESIONAL';factores++;
+    factores.push(item);
   }
-  return {observaciones,factores};
+  return {metodo:method,observaciones,factores};
+}
+
+/** Aplica la confirmación únicamente tras el clic explícito del profesional. */
+export function confirmarPropuestasRelacionadas(state,metodo,propuestas=confirmarPropuestasDelMetodo(state,metodo)){
+  let observaciones=0,factores=0;
+  for(const item of propuestas.observaciones||[]){
+    if(!state.observaciones?.includes(item)||item.estadoValidacion!=='PENDIENTE')continue;
+    item.clasificacion='OBSERVADO';item.estadoValidacion='CONFIRMADO';item.confirmado=true;item.confirmadoPor='PROFESIONAL';item.fechaConfirmacion=new Date().toISOString();observaciones++;
+  }
+  for(const item of propuestas.factores||[]){
+    if(!state.factores?.includes(item)||!['PROPUESTA IA','PENDIENTE','POTENCIAL_PENDIENTE'].includes(item.estado))continue;
+    item.estado='CONFIRMADO POR PROFESIONAL';item.confirmado=true;item.confirmadoPor='PROFESIONAL';item.fechaConfirmacion=new Date().toISOString();factores++;
+  }
+  return {observaciones,factores,metodo};
 }
 
 /** Etiqueta comparable, legible para seguimiento e informes sin recalcular el método. */
@@ -249,11 +264,16 @@ export function calcularREBADirecto(angles,context){
   return {...candidates[0],ladosEvaluados:sides,candidatos:candidates};
 }
 
-export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,resultado){
+export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,resultado,{revisadaPorProfesional=false,fechaConfirmacion=null}={}){
   const origenContexto='OBSERVACION_CONFIRMADA';
   const origenAngulo='ESTIMACION_2D_USADA_EN_EVALUACION';
   const out=[];
-  const push=(variable,nombre,valor,unidad,origen=origenContexto,medicion=null)=>out.push({metodo,variable,nombre,valor,unidad,origen,confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:[evidenciaId],medicion});
+  const push=(variable,nombre,valor,unidad,origen=origenContexto,medicion=null)=>{
+    const neutro=origen==='SUPUESTO_NEUTRO';
+    const confirmado=!neutro&&(origen!==origenAngulo||revisadaPorProfesional===true);
+    out.push({metodo,variable,nombre,valor,unidad,origen,confirmado,supuesto:neutro,evidencias:[evidenciaId],medicion,
+      ...(confirmado?{confirmadoPor:'PROFESIONAL',fechaConfirmacion:fechaConfirmacion||new Date().toISOString()}:{})});
+  };
   const sides=metodo==='REBA'?(context.side==='AMBOS'?['izq','der']:[resultado.lado]):selectedSides(context);
   const angleKeys=metodo==='RULA'?['rula.cuello.angulo','rula.tronco.angulo',...sides.flatMap(side=>[poseKey(side,'ua'),poseKey(side,'antebrazo'),poseKey(side,'muneca')])]:['rula.cuello.angulo','rula.tronco.angulo',...sides.flatMap(side=>[poseKey(side,'ua'),poseKey(side,'antebrazo'),poseKey(side,'muneca')])];
   for(const sourceKey of angleKeys){
@@ -261,7 +281,7 @@ export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,r
     if(!item)continue;
     const med={modo:'POSE_LANDMARKER_2D',metodoEstimacion:item.metodo,versionMetodo:item.versionMetodo,angulo:Number(item.valor),unidad:item.unidad,evidenciaId,landmarks:item.landmarks,visibilidadMinima:item.visibilidadMinima,interpretacion:item.interpretacion,confirmadaEnCalculo:true};
     const variable=metodo==='REBA'?sourceKey.replace(/^rula\.cuello\./,'reba.cuello.').replace(/^rula\.tronco\./,'reba.tronco.').replace(/^rula\.ua\./,'reba.brazoSuperior.').replace(/^rula\.antebrazo\./,'reba.antebrazo.').replace(/^rula\.muneca\./,'reba.muneca.'):sourceKey;
-    push(variable,variable,Number(item.valor),'°',origenAngulo,med);
+    push(variable,variable,Number(item.valor),'°',origenAngulo,{...med,confirmadaEnCalculo:revisadaPorProfesional===true});
   }
   for(const [key,value] of Object.entries(context))push('contexto.'+key,key,value,'categoría');
   return out;

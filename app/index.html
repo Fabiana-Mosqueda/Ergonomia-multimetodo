@@ -272,6 +272,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 <div id="directCalcPanel" class="direct-calc" hidden>
  <h3 style="margin:0 0 6px">Cálculo directo desde la evidencia</h3>
  <p><small>Se usan los ángulos 2D disponibles de la foto seleccionada. Elegí el lado y las condiciones que la imagen no puede determinar. Para permitir el cálculo en un paso, los ajustes no incluidos aquí se toman como neutros (cuello/tronco en flexión, sin rotación, desviación ni apoyo especial); revisá esa base antes de interpretar. Para REBA, la opción 2–10 kg se representa con 6 kg.</small></p>
+ <label class="ai-box"><input type="checkbox" id="directReview2dAssumptions"> Revisé las estimaciones 2D y los supuestos</label>
  <div class="direct-calc-grid">
  <div><label for="directEvidence">Fotografía / evidencia</label><select id="directEvidence"><option value="">Seleccioná una evidencia</option></select></div>
   <div><label for="directSide">Lado/miembro a evaluar</label><select id="directSide"><option value="AMBOS">Ambos lados (usar el mayor puntaje)</option><option value="izq">Izquierdo</option><option value="der" selected>Derecho</option></select></div>
@@ -295,6 +296,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
  <div class="ai-box" style="border-color:#bfdbfe"><strong>NIOSH compuesto — tareas múltiples (CLI)</strong><p><small>Usá la tarea inicial y agregá las restantes cuando la jornada incluya más de un nivel de levantamiento.</small></p><div id="directNioshSubtasks" class="direct-calc-grid" aria-live="polite"></div><button type="button" id="addDirectNioshSubtask" class="secondary">➕ Agregar subtarea de levantamiento (Cálculo Compuesto CLI)</button></div>
  <button type="button" id="directCalcNiosh" class="direct-calc-button">Calcular NIOSH</button>
  <div id="directCalcStatus" class="ai-status" role="status" aria-live="polite"></div>
+ <div id="directRelatedProposals" class="ai-status" role="status" aria-live="polite"></div>
  <div id="directCalcResults" class="direct-calc-results" aria-live="polite"></div>
 </div>
 
@@ -399,7 +401,7 @@ import {contarResumenCierre} from './resumenCierre.js';
 import {reconciliarResultadoIA} from './modules/reconciliacionIA.js';
 import {calcularRULA,crearSnapshot as snapshotRULA} from './modules/rula.js';
 import {transformarEntradaObservacionalRULA} from './rulaDatos.js';
-import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,calcularNIOSHCompuesto,multiplicadoresNIOSH,diagnosticoCuelloBotellaNIOSH,crearCasoDemoInstitucional,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
+import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,calcularNIOSHCompuesto,multiplicadoresNIOSH,diagnosticoCuelloBotellaNIOSH,crearCasoDemoInstitucional,datosObservacionalesDirectos,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,confirmarPropuestasRelacionadas,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vincularEvaluacionExistente,vinculoSeguimientoParaEvaluacion} from './directMethodEvaluation.js';
 import {calcularREBA,crearSnapshot as snapshotREBA} from './modules/reba.js';
 import {calcularNIOSH,crearSnapshot as snapshotNIOSH} from './modules/niosh.js';
 import {normalizarFotoEntrada} from './modules/heicPhoto.js';
@@ -409,7 +411,7 @@ import {registrarResultadoNIOSH} from './nioshResultados.js';
 import {crearPersistenciaCaso,mensajeErrorPersistencia} from './persistenciaCaso.js';
 import {normalizarObservaciones} from './modeloCaso.js';
 import {CATALOGO_NORMATIVO} from './catalogoNormativo.js';
-import {REQUISITOS_METODO,datosConfirmadosPorMetodo,marcadoresREBAAplicabilidad} from './datosRequeridos.js';
+import {REQUISITOS_METODO,datosConfirmadosPorMetodo,marcadoresREBAAplicabilidad,marcadoresRULAAplicabilidad,detectarConflictosDatos} from './datosRequeridos.js';
 import {crearPosturaConfirmada,registrarSegmento,ESTADO_POSTURA} from './posturaConfirmada.js';
 import {crearExposicion,ESTADO_DATO_EXPOSICION} from './exposicion.js';
 import {detectarPose,resumirDeteccion,dibujarLandmarks,completarPosePorSimetria,MEDIAPIPE_VERSION,POSE_LANDMARK_NAMES,UMBRAL_VISIBILIDAD} from './modules/poseLandmarker.js';
@@ -713,9 +715,10 @@ function renderRebaPreview(){
 }
 function renderAplicabilidad(){
  const panel=$('applicabilityList'); if(!panel)return;
- const datos=Object.fromEntries(state.datos.filter(d=>d.confirmado!==false).map(d=>[normalizarDato(d),d.valor]));
+ const conflictosGenerales=detectarConflictosDatos(state.datos,null),variablesEnConflicto=new Set(conflictosGenerales.map(item=>item.variable));
+ const datos=Object.fromEntries(state.datos.filter(d=>d.confirmado===true&&!['MANIFESTACION_A_VERIFICAR','SUPUESTO_NEUTRO'].includes(d.origen)&&!variablesEnConflicto.has(d.variable)).map(d=>[normalizarDato(d),d.valor]));
  const adaptado=adaptarDatosNIOSHParaAplicabilidad(datos);
- const datosAplicabilidad={...datos,...adaptado.datos,...marcadoresREBAAplicabilidad(datosMetodo('REBA'))};
+ const datosAplicabilidad={...datos,...adaptado.datos,...marcadoresRULAAplicabilidad(datosMetodo('RULA')),...marcadoresREBAAplicabilidad(datosMetodo('REBA'))};
  const res=evaluarAplicabilidad({factores:state.factores,datos:datosAplicabilidad,condiciones:adaptado.condiciones});
  const evaluaciones=Array.isArray(state.resultados)?state.resultados:[];
  const evaluacionPorMetodo=new Map(evaluaciones.map(item=>[item.metodo?.id||item.metodo,item]));
@@ -724,15 +727,26 @@ function renderAplicabilidad(){
   if(!saved)return item;
   return {...item,estado:'EVALUADO',motivo:'Evaluación '+key+' calculada y guardada. '+etiquetaPuntajeEvaluacion(saved)+' · '+etiquetaRiesgoEvaluacion(saved)+'.',datosFaltantes:[],evaluacionId:saved.id||null};
  });
- panel.innerHTML=actualizados.map(r=>'<div class="item"><b>'+escaparHTML(r.nombre)+'</b> — '+badge(r.estado)+'<br><small>'+escaparHTML(r.motivo)+'</small>'+((r.datosFaltantes||[]).length?'<br><small><b>Datos faltantes:</b> '+r.datosFaltantes.map(escaparHTML).join(', ')+'</small>':'')+'</div>').join('');
+ const conflictos=conflictosGenerales;
+ panel.innerHTML=conflictos.map(c=>'<div class="item" role="alert"><b>Conflicto de datos · '+escaparHTML(c.metodo)+' · '+escaparHTML(c.variable)+'</b><br><small>'+escaparHTML(c.mensaje)+'</small><ul>'+c.valores.map(v=>'<li>'+escaparHTML(String(v.valor))+' '+escaparHTML(v.unidad)+' · '+escaparHTML(v.origen||'origen legacy')+'</li>').join('')+'</ul></div>').join('')+actualizados.map(r=>'<div class="item"><b>'+escaparHTML(r.nombre)+'</b> — '+badge(r.estado)+'<br><small>'+escaparHTML(r.motivo)+'</small>'+((r.datosFaltantes||[]).length?'<br><small><b>Datos faltantes:</b> '+r.datosFaltantes.map(escaparHTML).join(', ')+'</small>':'')+'</div>').join('');
    const norm=$('normativeList'); if(norm)norm.innerHTML=CATALOGO_NORMATIVO.map(n=>'<div style="margin:7px 0"><b>'+escaparHTML(n.titulo)+'</b> <small>['+escaparHTML(n.tipo)+' · '+escaparHTML(n.version)+']</small><br><small>'+escaparHTML(n.rol)+'</small></div>').join('');
 }
-function registrarDatosDirectosConfirmados(metodo,values,evidenciaId){
+function mostrarPropuestasRelacionadasPendientes(metodo){
+ const box=$('directRelatedProposals');if(!box)return;
+ const propuestas=confirmarPropuestasDelMetodo(state,metodo),items=[...(propuestas.observaciones||[]).map(item=>({tipo:'observación',id:item.id,descripcion:item.descripcion||item.clasificacion})),...(propuestas.factores||[]).map(item=>({tipo:'factor',id:item.id||item.codigo,descripcion:item.texto||item.nombre||item.codigo}))];
+ if(!items.length){box.innerHTML='';return}
+ box.innerHTML='<b>Propuestas IA pendientes relacionadas con '+escaparHTML(metodo)+'</b><ul>'+items.map(item=>'<li>'+escaparHTML(item.tipo)+' · '+escaparHTML(item.descripcion||'sin descripción')+'</li>').join('')+'</ul><button type="button" data-confirm-related-proposals="'+escaparHTML(metodo)+'">Confirmar propuestas relacionadas</button>';
+ box.querySelector('[data-confirm-related-proposals]')?.addEventListener('click',async()=>{confirmarPropuestasRelacionadas(state,metodo,propuestas);render();mostrarPropuestasRelacionadasPendientes(metodo);await guardarBorradorAhora()});
+}
+function registrarDatosDirectosConfirmados(metodo,values,evidenciaId,origen='OBSERVACION_CONFIRMADA'){
  if(!Array.isArray(state.datos))state.datos=[];
  for(const [variable,raw] of Object.entries(values||{})){
-  const valor=raw&&typeof raw==='object'&&Object.prototype.hasOwnProperty.call(raw,'valor')?raw.valor:raw;
+  const registro=raw&&typeof raw==='object'&&Object.prototype.hasOwnProperty.call(raw,'valor')?raw:{valor:raw};
+  const valor=registro.valor,origenDato=registro.origen||origen,supuesto=registro.supuesto===true||origenDato==='SUPUESTO_NEUTRO';
+  const confirmado=registro.confirmado===true||registro.confirmado===undefined&&!supuesto&&origenDato!=='MANIFESTACION_A_VERIFICAR';
+  const ahora=new Date().toISOString();
   const existente=state.datos.find(item=>item.metodo===metodo&&item.variable===variable&&(evidenciaId?(Array.isArray(item.evidencias)&&item.evidencias.includes(evidenciaId)):!(item.evidencias||[]).length));
-  const dato={id:existente?.id||crypto.randomUUID(),metodo,variable,nombre:variable,valor,unidad:variable.toLowerCase().includes('angulo')?'°':'',origen:'OBSERVACION_CONFIRMADA',confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:evidenciaId?[evidenciaId]:[],fecha:new Date().toISOString()};
+  const dato={id:existente?.id||crypto.randomUUID(),metodo,variable,nombre:registro.nombre||variable,valor,unidad:registro.unidad|| (variable.toLowerCase().includes('angulo')?'°':''),origen:origenDato,confirmado,supuesto,evidencias:evidenciaId?[evidenciaId]:[],fecha:ahora,...(confirmado?{confirmadoPor:registro.confirmadoPor||'PROFESIONAL',fechaConfirmacion:registro.fechaConfirmacion||ahora}:{})};
   if(existente)Object.assign(existente,dato);else state.datos.push(dato);
  }
 }
@@ -892,16 +906,17 @@ document.querySelectorAll('[data-obs-classification]').forEach(el=>{
   if(o&&registrarEdicionClasificacionIA(o,el.value))render();
  };
 });
-document.querySelectorAll('[data-obs-validation]').forEach(el=>el.onchange=()=>{const o=state.observaciones.find(x=>x.id===el.dataset.obsValidation);if(o){o.estadoValidacion=el.value;render();}});
+document.querySelectorAll('[data-obs-validation]').forEach(el=>el.onchange=()=>{const o=state.observaciones.find(x=>x.id===el.dataset.obsValidation);if(o){o.estadoValidacion=el.value;if(el.value==='CONFIRMADO'){o.confirmado=true;o.confirmadoPor='PROFESIONAL';o.fechaConfirmacion=new Date().toISOString();}render();}});
  $('manifList').innerHTML=state.manifestaciones.map(x=>'<div class="item"><b>Manifestación:</b> '+escaparHTML(x.text)+' <small>'+escaparHTML(x.contexto)+'</small></div>').join('');
  $('dudaList').innerHTML=state.dudas.map(x=>'<div class="item">'+badge('PENDIENTE')+' '+escaparHTML(x.text)+' <small>'+escaparHTML(x.evidencia)+'</small></div>').join('');
  $('factorList').innerHTML=(()=>{const fac=Array.isArray(state.factores)?state.factores:[],nd=fac.filter(f=>['NO DETERMINABLE','NO_DETERMINABLE'].includes(f.estado)),reales=fac.filter(f=>!['NO DETERMINABLE','NO_DETERMINABLE'].includes(f.estado)),card=f=>'<article class="item compact-review-item">'+badge(f.estado)+(f.yaRechazado?'<span class="badge pendiente">Antecedente rechazado: '+escaparHTML(f.yaRechazado.id)+'</span>':'')+' <b>'+escaparHTML(f.codigo||'Factor')+' — '+escaparHTML(f.nombre||f.texto||'')+'</b><small>'+escaparHTML(f.planilla||'')+'</small><small>'+escaparHTML(f.descripcion||'')+'</small><div class="compact-controls"><select data-factor-state="'+escaparHTML(f.id)+'"><option '+(f.estado==='PROPUESTA IA'?'selected':'')+'>PROPUESTA IA</option><option '+(f.estado==='CONFIRMADO POR PROFESIONAL'?'selected':'')+'>CONFIRMADO POR PROFESIONAL</option><option '+(f.estado==='RECHAZADO'?'selected':'')+'>RECHAZADO</option><option '+(['NO DETERMINABLE','NO_DETERMINABLE'].includes(f.estado)?'selected':'')+'>NO DETERMINABLE</option></select><button type="button" class="danger" data-delete-factor="'+escaparHTML(f.id)+'">Eliminar</button></div></article>',html=reales.map(card).join('');return html+(nd.length?'<details class="compact-review-details"><summary>No determinables ('+nd.length+')</summary>'+nd.map(card).join('')+'</details>':'');})();
-document.querySelectorAll('[data-factor-state]').forEach(el=>el.onchange=()=>{const f=state.factores.find(x=>x.id===el.dataset.factorState);if(f){f.estado=el.value;render();}});
+document.querySelectorAll('[data-factor-state]').forEach(el=>el.onchange=()=>{const f=state.factores.find(x=>x.id===el.dataset.factorState);if(f){f.estado=el.value;if(el.value==='CONFIRMADO POR PROFESIONAL'){f.confirmado=true;f.confirmadoPor='PROFESIONAL';f.fechaConfirmacion=new Date().toISOString();}render();}});
 async function confirmarTodasObservacionesYFactores(){
  const pendingObs=(Array.isArray(state.observaciones)?state.observaciones:[]).filter(item=>item.estadoValidacion==='PENDIENTE'&&!['NO_DETERMINABLE','NO DETERMINABLE'].includes(item.clasificacion));
  const pendingFac=(Array.isArray(state.factores)?state.factores:[]).filter(item=>item.estado==='PROPUESTA IA');
- pendingObs.forEach(item=>{item.clasificacion='OBSERVADO';item.estadoValidacion='CONFIRMADO';});
- pendingFac.forEach(item=>{item.estado='CONFIRMADO POR PROFESIONAL';});
+ const fechaConfirmacion=new Date().toISOString();
+ pendingObs.forEach(item=>{item.clasificacion='OBSERVADO';item.estadoValidacion='CONFIRMADO';item.confirmado=true;item.confirmadoPor='PROFESIONAL';item.fechaConfirmacion=fechaConfirmacion;});
+ pendingFac.forEach(item=>{item.estado='CONFIRMADO POR PROFESIONAL';item.confirmado=true;item.confirmadoPor='PROFESIONAL';item.fechaConfirmacion=fechaConfirmacion;});
  render();
  if((pendingObs.length||pendingFac.length)&&!await guardarBorradorAhora())estadoPersistencia('Las observaciones y factores se actualizaron en pantalla, pero no se confirmó el guardado local.');
 }
@@ -1042,15 +1057,16 @@ function guardarResumenAplicabilidadDirecta(evidenciaId,angles,context){
   actividad:{nombre:'Actividad',valor:context.activity,unidad:'condición'},
  };
  for(const [variable,item] of Object.entries(resumen)){
-  const row={id:crypto.randomUUID(),metodo:'OBSERVACION_DIRECTA',variable,...item,confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:[evidenciaId],posturaId:posturaParaEvidencia(evidenciaId)?.id||null,fecha:new Date().toISOString()};
+  const fechaConfirmacion=new Date().toISOString();
+  const row={id:crypto.randomUUID(),metodo:'OBSERVACION_DIRECTA',variable,...item,confirmado:true,confirmadoPor:'PROFESIONAL',fechaConfirmacion,evidencias:[evidenciaId],posturaId:posturaParaEvidencia(evidenciaId)?.id||null,fecha:fechaConfirmacion};
   const old=state.datos.find(data=>data.metodo===row.metodo&&data.variable===variable&&Array.isArray(data.evidencias)&&data.evidencias.includes(evidenciaId));
   if(old)Object.assign(old,row,{id:old.id});else state.datos.push(row);
  }
 }
 
-function confirmarEstimacionesPoseEnCaso(evidenciaId,registro,angles,context){
- const now=new Date().toISOString();
- for(const estimate of registro.angulos||[]){estimate.estadoRevision='REVISION_CONFIRMADA_2D';estimate.revisadaEn=now;}
+function confirmarEstimacionesPoseEnCaso(evidenciaId,registro,angles,context,fechaConfirmacion=new Date().toISOString()){
+ const now=fechaConfirmacion;
+ for(const estimate of registro.angulos||[]){estimate.estadoRevision='REVISION_CONFIRMADA_2D';estimate.revisadaEn=now;estimate.confirmadoPor='PROFESIONAL';estimate.fechaConfirmacion=now;}
  guardarResumenAplicabilidadDirecta(evidenciaId,angles,context);
  const posture=posturaParaEvidencia(evidenciaId);
  for(const estimate of registro.angulos||[]){
@@ -1075,6 +1091,8 @@ async function calcularMetodoDirecto(metodo){
  const status=$('directCalcStatus'),evidenciaId=$('directEvidence')?.value||'',registro=(state.estimacionesPosturales||[]).find(item=>item.evidenciaId===evidenciaId&&(item.status??item.estado)==='DETECTED');
  try{
   if(!registro)throw new Error('Seleccioná una evidencia con ángulos 2D detectados.');
+  if($('directReview2dAssumptions')?.checked!==true)throw new Error('Antes de calcular, marcá «Revisé las estimaciones 2D y los supuestos».');
+  const fechaConfirmacion=new Date().toISOString();
   const context={side:$('directSide').value,armSense:$('directArmSense').value,legs:$('directLegs').value,activity:$('directActivity').value,force:$('directForce').value,coupling:$('directCoupling').value};
   if(Object.values(context).some(value=>!value))throw new Error('Elegí lado, apoyo de piernas, actividad, carga y agarre antes de calcular.');
   const angles=Object.fromEntries((registro.angulos||[]).map(item=>[item.key,item]));
@@ -1082,25 +1100,27 @@ async function calcularMetodoDirecto(metodo){
   let entrada,resultado,metadata;
   if(metodo==='RULA'){
    const direct=crearEntradaRULADirecta(angles,context);entrada=direct.entrada;resultado=calcularRULA(entrada);
-   const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context);
-   const angleRecords=datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado);
+   const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
+   const angleRecords=datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion});
    const datosParaMotor=direct.observaciones;
    const elegidos=new Set(['rula.ua.izq.sentido','rula.ua.der.sentido','rula.piernas','rula.actividad.estatica','rula.actividad.repetitiva','rula.fuerza']);
-   const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>[key,{valor,metodo:'RULA',origen:key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'BASE_NEUTRA_DEL_FORMULARIO_DIRECTO',confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:[evidenciaId]}]));
-   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.']};
+   const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>{const origen=key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'RULA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
+   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.']};
    const check=document.querySelector('.metodo[value="RULA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotRULA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('RULA'));
-   registrarDatosDirectosConfirmados('RULA',datosObservacionales,evidenciaId);confirmarPropuestasDelMetodo(state,'RULA');
+   registrarDatosDirectosConfirmados('RULA',datosObservacionales,evidenciaId);mostrarPropuestasRelacionadasPendientes('RULA');
   }else{
    const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado=direct.resultado;
-   const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context);
-   const angleRecords=datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado);
+   const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
+   const angleRecords=datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion});
    const elegidos=new Set(['upperArmSentido','legsApoyo','cargaKg','acoplamiento','actividad']);
-   const datosObservacionales=Object.fromEntries(Object.entries(entrada).map(([key,valor])=>[key,{valor,metodo:'REBA',origen:key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'BASE_NEUTRA_DEL_FORMULARIO_DIRECTO',confirmado:true,confirmadoPor:'PROFESIONAL',evidencias:[evidenciaId]}]));
-   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.','La categoría 2–10 kg usa 6 kg como valor representativo del intervalo REBA.']};
+   const datosObservacionales=Object.fromEntries(Object.entries(entrada).map(([key,valor])=>{const origen=key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'REBA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
+   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.','La categoría 2–10 kg usa 6 kg como valor representativo del intervalo REBA.']};
    const check=document.querySelector('.metodo[value="REBA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotREBA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('REBA'));
-   registrarDatosDirectosConfirmados('REBA',datosObservacionales,evidenciaId);confirmarPropuestasDelMetodo(state,'REBA');
+   registrarDatosDirectosConfirmados('REBA',datosObservacionales,evidenciaId);mostrarPropuestasRelacionadasPendientes('REBA');
   }
   render();
   seleccionarUltimaEvaluacionComoBase();
@@ -1169,7 +1189,7 @@ function renderEstimacionesPose(registro){
  const status=registro.status;
  const angulos=Array.isArray(registro.angulos)?registro.angulos:[];
  const pendientes=angulos.filter(item=>item.estadoRevision!=='REVISION_CONFIRMADA_2D');
- const botonTodos=pendientes.length?'<button type="button" data-review-all-pose-estimates="'+escaparHTML(registro.evidenciaId)+'" style="margin:10px 0;background:#075985;font-weight:750">✔ Confirmar todos los ángulos 2D detectados</button>':'';
+ const botonTodos=pendientes.length?'<label style="display:block;margin-top:10px"><input type="checkbox" data-review-estimates-confirmation="'+escaparHTML(registro.evidenciaId)+'"> Revisé las estimaciones 2D y los supuestos</label><button type="button" disabled data-review-all-pose-estimates="'+escaparHTML(registro.evidenciaId)+'" style="margin:10px 0;background:#075985;font-weight:750">✔ Confirmar todos los ángulos 2D detectados</button>':'';
  const tonos={ok:'#16a34a',warn:'#d97706',high:'#dc2626',neutral:'#94a3b8'};
  const grupos=[
   {label:'Tronco',match:key=>String(key||'').includes('.tronco.')},
@@ -1199,9 +1219,13 @@ function renderEstimacionesPose(registro){
   (hayLandmarks3D?'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'+silueta+visor3D+(items?'<ul style="list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;flex:1">'+items+'</ul>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'</div>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'<details><summary>Ver detalle técnico geométrico</summary>'+puntos+'<ul>'+angulos.map(item=>'<li>'+escaparHTML(item.label)+': referencia geométrica '+escaparHTML(item.referenciaGeometrica||'no registrada')+'; '+escaparHTML(item.metodo||'')+' v'+escaparHTML(item.versionMetodo||'')+'; '+escaparHTML(item.interpretacion||'')+'</li>').join('')+'</ul></details>'+ 
   '<small>Son ángulos 2D aproximados, no mediciones. La revisión profesional registra el segmento y precarga el ángulo observacional en RULA y REBA; los modificadores no visibles siguen requiriendo confirmación. No genera una puntuación. La visibilidad es una salida del modelo, no una probabilidad de exactitud clínica.</small></div>';
  conectarVisorPose3D(registro);
- box.querySelector('[data-review-all-pose-estimates]')?.addEventListener('click',()=>confirmarTodasEstimacionesPose(registro.evidenciaId));
+ const checkboxRevision=box.querySelector('[data-review-estimates-confirmation]');
+ const botonRevision=box.querySelector('[data-review-all-pose-estimates]');
+ checkboxRevision?.addEventListener('change',()=>{if(botonRevision)botonRevision.disabled=!checkboxRevision.checked});
+ botonRevision?.addEventListener('click',()=>confirmarTodasEstimacionesPose(registro.evidenciaId));
 }
 async function confirmarTodasEstimacionesPose(evidenciaId){
+ if(![...document.querySelectorAll('[data-review-estimates-confirmation]')].some(input=>input.dataset.reviewEstimatesConfirmation===evidenciaId&&input.checked))return;
  const registro=(state.estimacionesPosturales||[]).find(item=>item.evidenciaId===evidenciaId&&(item.status??item.estado)==='DETECTED');
  if(!registro)return;
  confirmarRevisionEstimacionPose.batch=true;
@@ -1212,17 +1236,19 @@ async function confirmarTodasEstimacionesPose(evidenciaId){
  if(!await guardarBorradorAhora())$('poseDetectionStatus').textContent+=' Las revisiones están visibles, pero no se confirmó su guardado local.';
 }
 async function confirmarRevisionEstimacionPose(evidenciaId,key){
+ if(![...document.querySelectorAll('[data-review-estimates-confirmation]')].some(input=>input.dataset.reviewEstimatesConfirmation===evidenciaId&&input.checked))return;
  const registro=(state.estimacionesPosturales||[]).find(item=>item.evidenciaId===evidenciaId&&(item.status??item.estado)==='DETECTED');
  const estimacion=registro?.angulos?.find(item=>item.key===key);
  if(!estimacion)return;
  estimacion.estadoRevision='REVISION_CONFIRMADA_2D';
- estimacion.revisadaEn=new Date().toISOString();
+ const fechaConfirmacion=new Date().toISOString();
+ estimacion.revisadaEn=fechaConfirmacion;estimacion.confirmadoPor='PROFESIONAL';estimacion.fechaConfirmacion=fechaConfirmacion;
  const registrarAngulo=(metodo,variable)=>{
   const req=(REQUISITOS_METODO[metodo]||[]).find(item=>item.key===variable&&item.type==='angle');
   if(!req)return;
   const postura=posturaParaEvidencia(evidenciaId);
   const medicion={modo:'POSE_LANDMARKER_2D',metodoEstimacion:estimacion.metodo,versionMetodo:estimacion.versionMetodo,angulo:Number(estimacion.valor),unidad:estimacion.unidad,evidenciaId,landmarks:estimacion.landmarks,visibilidadMinima:estimacion.visibilidadMinima,interpretacion:estimacion.interpretacion,confirmadaDesdeEstimacion:true};
-  const dato={id:crypto.randomUUID(),metodo,variable,nombre:req.label,valor:Number(estimacion.valor),unidad:req.unit,origen:'OBSERVACION_CONFIRMADA',evidencias:[evidenciaId],posturaId:postura?.id||null,medicion,confirmado:true,fecha:new Date().toISOString(),confirmadoPor:'PROFESIONAL'};
+  const dato={id:crypto.randomUUID(),metodo,variable,nombre:req.label,valor:Number(estimacion.valor),unidad:req.unit,origen:'OBSERVACION_CONFIRMADA',evidencias:[evidenciaId],posturaId:postura?.id||null,medicion,confirmado:true,fecha:fechaConfirmacion,fechaConfirmacion,confirmadoPor:'PROFESIONAL'};
   const existente=state.datos.find(item=>item.metodo===metodo&&item.variable===variable&&Array.isArray(item.evidencias)&&item.evidencias.includes(evidenciaId));
   if(existente)Object.assign(existente,dato,{id:existente.id});else state.datos.push(dato);
   posturaParaDato({key:variable,valor:estimacion.valor,dato,req});
@@ -1638,7 +1664,7 @@ async function importarPaqueteCompleto(){
  finally{input.disabled=false;button.disabled=!paqueteImportacionPendiente}
 }
 function addFactor(){const f=PROTOCOLO_886.find(x=>x.codigo===$('factor886').value);if(!f)return;state.factores.push({...f,id:crypto.randomUUID(),estado:$('factorState').value,fecha:new Date().toISOString()});render()}
-function addDato(){const n=$('datoNombre').value.trim(),v=$('datoValor').value.trim(),u=$('datoUnidad').value.trim();if(!n||!v)return;const origen=$('datoOrigen').value;if(origen==='MANIFESTACION_A_VERIFICAR'){alert('Una manifestación a verificar no puede registrarse como dato confirmado.');return;}state.datos.push({id:crypto.randomUUID(),nombre:n,valor:v,unidad:u,origen,confirmado:true,fecha:new Date().toISOString(),metodo:null,variable:normalizarDato({nombre:n})});['datoNombre','datoValor','datoUnidad'].forEach(x=>$(x).value='');render()}
+function addDato(){const n=$('datoNombre').value.trim(),v=$('datoValor').value.trim(),u=$('datoUnidad').value.trim();if(!n||!v)return;const origen=$('datoOrigen').value,ahora=new Date().toISOString(),pendiente=['MANIFESTACION_A_VERIFICAR','SUPUESTO_NEUTRO'].includes(origen);state.datos.push({id:crypto.randomUUID(),nombre:n,valor:v,unidad:u,origen,confirmado:false,supuesto:origen==='SUPUESTO_NEUTRO',fecha:ahora,metodo:null,variable:normalizarDato({nombre:n}),...(pendiente?{}:{confirmadoPor:'PROFESIONAL',fechaConfirmacion:ahora})});['datoNombre','datoValor','datoUnidad'].forEach(x=>$(x).value='');render()}
 $('addEvidenceBtn').onclick=addEvidence;
 $('caseImportFiles').addEventListener('change',actualizarDiagnosticoArchivosImportacion);
 $('evFile').addEventListener('change',actualizarDiagnosticoArchivosImportacion);
@@ -2055,7 +2081,7 @@ $('directCalcNiosh').onclick=async()=>{
    'niosh.peso_carga':entrada.load,'niosh.duracion':entrada.duration,'niosh.acoplamiento':entrada.coupling,
    'niosh.una_mano':entrada.unaMano,'niosh.sentado_arrodillado':entrada.sentadoArrodillado,'niosh.carga_inestable':entrada.cargaInestable,
   };
-  registrarDatosDirectosConfirmados('NIOSH',nioshData,evidenciaId);confirmarPropuestasDelMetodo(state,'NIOSH');
+  registrarDatosDirectosConfirmados('NIOSH',nioshData,evidenciaId);mostrarPropuestasRelacionadasPendientes('NIOSH');
   render();seleccionarUltimaEvaluacionComoBase();
   status.textContent=resultado.detalle.CLI!==undefined?'NIOSH compuesto calculado y guardado. CLI: '+formatearNIOSH(resultado.detalle.CLI)+' · '+categoriaRiesgoNIOSH(resultado.detalle.CLI)+'.':'NIOSH calculado y guardado. LPR/RWL: '+formatearNIOSH(resultado.detalle.RWL)+' kg · LI: '+formatearNIOSH(resultado.detalle.LI)+' · '+categoriaRiesgoNIOSH(resultado.detalle.LI)+'.';
   if(!await guardarBorradorAhora())status.textContent+=' No se confirmó el guardado local; revisá la persistencia.';
@@ -2092,7 +2118,7 @@ document.querySelectorAll('.import-json-trigger').forEach(button=>button.onclick
 $('caseJsonInput').onchange=async()=>{
  const file=$('caseJsonInput').files?.[0],status=$('caseJsonStatus');if(!file)return;
  try{
-  const parsed=JSON.parse(await file.text()),source=normalizarCasoJSON(parsed);
+  let advertencias=[];const parsed=JSON.parse(await file.text()),source=normalizarCasoJSON(parsed,{onWarnings:value=>advertencias=value});
   const tieneDatos=(state.evidencias||[]).length||(state.observaciones||[]).length||(state.resultados||[]).length||(state.accionesCorrectivas||[]).length||['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'].some(key=>String($(key).value||'').trim());
   if(tieneDatos&&!confirm('Importar el JSON reemplazará el borrador visible. Los casos guardados no se eliminarán. ¿Continuar?'))return;
   clearTimeout(autosaveTimer);autosaveTimer=null;autosaveEnabled=false;await persistenciaQueue.catch(()=>{});
@@ -2108,7 +2134,7 @@ $('caseJsonInput').onchange=async()=>{
   }
   cargarCamposCasoEnFormulario();autosaveEnabled=true;render();
   const persisted=await guardarBorradorAhora();
-  status.textContent=persisted?'Caso JSON restaurado con '+state.observaciones.length+' observaciones, '+state.factores.length+' factores 886, '+state.resultados.length+' evaluaciones, '+state.accionesCorrectivas.length+' acciones y '+state.vinculosSeguimiento.length+' vínculos longitudinales.'+(sinArchivo.length?' Faltan los archivos de evidencia: '+sinArchivo.join(', ')+'.':''):'El caso se cargó en pantalla, pero no se confirmó el guardado local.';
+  status.textContent=persisted?'Caso JSON restaurado con '+state.observaciones.length+' observaciones, '+state.factores.length+' factores 886, '+state.resultados.length+' evaluaciones, '+state.accionesCorrectivas.length+' acciones y '+state.vinculosSeguimiento.length+' vínculos longitudinales.'+(sinArchivo.length?' Faltan los archivos de evidencia: '+sinArchivo.join(', ')+'.':'')+(advertencias.length?' Advertencias: '+advertencias.join(' '):''):'El caso se cargó en pantalla, pero no se confirmó el guardado local.';
   if(persisted)$('caseJsonInput').value='';
  }catch(error){status.textContent='No se pudo importar el JSON: '+(error.message||'archivo inválido')}
 };

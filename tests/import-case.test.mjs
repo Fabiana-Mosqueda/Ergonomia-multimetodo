@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { combinarArchivosImportacion, diagnosticarArchivosImportacion, prepararImportacionCaso } from '../app/modules/caseImport.js';
+import { combinarArchivosImportacion, diagnosticarArchivosImportacion, normalizarCasoJSON, prepararImportacionCaso } from '../app/modules/caseImport.js';
 import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
 import { FakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 
@@ -125,6 +125,28 @@ test('rechaza evidencia con identificadores duplicados y entradas que no son cas
   duplicate.evidencias[1].id = 'e1';
   assert.throws(() => prepararImportacionCaso(duplicate, [], emptyState), /identificadores.*duplicados/);
   assert.throws(() => prepararImportacionCaso([], [], emptyState), /JSON.*caso válido/);
+});
+
+test('importa registros legacy con advertencias y degrada manifestaciones y supuestos a pendientes', () => {
+  const legacy = sourceCase();
+  legacy.datos = [
+    { variable: 'relato', origen: 'MANIFESTACION_A_VERIFICAR', confirmado: true, valor: 12 },
+    { variable: 'neutral', origen: 'SUPUESTO_NEUTRO', confirmado: true, valor: false },
+  ];
+  const imported = prepararImportacionCaso(legacy, [
+    { name: 'foto-1.jpeg', type: 'image/jpeg' },
+    { name: 'foto-2.jpeg', type: 'image/jpeg' },
+  ], emptyState);
+  assert.equal(imported.state.datos[0].confirmado, false);
+  assert.equal(imported.state.datos[1].confirmado, false);
+  assert.equal(imported.state.datos[1].supuesto, true);
+  assert.equal(imported.warnings.length, 2);
+  assert.equal(imported.state.resultados.length, 0);
+  const warnings = [];
+  const normalized = normalizarCasoJSON(legacy, { onWarnings: items => warnings.push(...items) });
+  assert.equal(normalized.datos[0].confirmado, false);
+  assert.equal(normalized.datos[1].confirmado, false);
+  assert.equal(warnings.length, 2);
 });
 
 test('la interfaz ofrece importación local y persiste el borrador sin llamar al proveedor', async () => {
