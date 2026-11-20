@@ -691,7 +691,8 @@ async function confirmarDatoMetodo(metodo,key){
   if(propuesta&&!coincidePropuesta)estimacionPosePendiente.delete(key);
   const evidenciaFinal=evidenciaSeleccionada||(medicion?.evidenciaId||'');
   const posturaAsociada=(metodo==='REBA'||metodo==='RULA')&&evidenciaFinal?posturaParaEvidencia(evidenciaFinal):null;
-  const dato={id:existente?.id||crypto.randomUUID(),metodo,variable:key,nombre:req.label,valor:(req.type==='number'||req.type==='angle')?Number(valor):req.type==='boolean'?(valor==='true'):valor,unidad:req.unit,origen:$('src_'+id)?.value||'OBSERVACION_CONFIRMADA',evidencias:evidenciaFinal?[evidenciaFinal]:[],posturaId:posturaAsociada?.id||existente?.posturaId||null,medicion,confirmado:true,fecha:new Date().toISOString(),confirmadoPor:'PROFESIONAL'};
+  const fechaConfirmacion=new Date().toISOString();
+  const dato={id:existente?.id||crypto.randomUUID(),metodo,variable:key,nombre:req.label,valor:(req.type==='number'||req.type==='angle')?Number(valor):req.type==='boolean'?(valor==='true'):valor,unidad:req.unit,origen:$('src_'+id)?.value||'OBSERVACION_CONFIRMADA',evidencias:evidenciaFinal?[evidenciaFinal]:[],posturaId:posturaAsociada?.id||existente?.posturaId||null,medicion,confirmado:true,fecha:fechaConfirmacion,confirmadoPor:'PROFESIONAL',fechaConfirmacion};
  if(existente) Object.assign(existente,dato); else state.datos.push(dato);
   if(req.type==='angle'||(req.type==='select'&&key.endsWith('.sentido')))posturaParaDato({key,valor,dato,req});
  render();

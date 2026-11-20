@@ -164,6 +164,7 @@ test('copiar una estimación solo rellena la entrada y requiere confirmación pr
   assert.equal(state.datos.length, 1);
   assert.equal(state.datos[0].confirmado, true);
   assert.equal(state.datos[0].confirmadoPor, 'PROFESIONAL');
+  assert.ok(state.datos[0].fechaConfirmacion);
   assert.equal(state.datos[0].valor, 14.2);
   assert.equal(state.datos[0].medicion.confirmadaDesdeEstimacion, true);
   assert.equal(state.datos[0].medicion.metodoEstimacion, 'MEDIAPIPE_POSE_2D_GEOMETRY');
