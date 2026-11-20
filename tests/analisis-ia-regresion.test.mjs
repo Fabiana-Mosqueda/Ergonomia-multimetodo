@@ -83,8 +83,8 @@ async function renderColeccionDesdeInterfaz(state,coleccion){
  const badgeStart=html.indexOf('function badge(');
  const badgeEnd=html.indexOf('\nfunction renderInformePreliminar',badgeStart);
  assert.ok(badgeStart>=0&&badgeEnd>badgeStart,'helper badge no encontrado');
- const badge=vm.runInNewContext('('+html.slice(badgeStart,badgeEnd)+')');
  const escaparHTML=valor=>String(valor??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const badge=vm.runInNewContext('('+html.slice(badgeStart,badgeEnd)+')',{escaparHTML});
  vm.runInNewContext(html.slice(inicio,fin),{state,$:id=>id===selector?elemento:null,badge,escaparHTML,String});
  return elemento.innerHTML;
 }

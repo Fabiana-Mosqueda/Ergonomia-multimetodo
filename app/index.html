@@ -430,12 +430,12 @@ let rulaScopeEvidenceId=null;
 const persistenciaCaso=crearPersistenciaCaso();
 let autosaveTimer=null,persistenciaQueue=Promise.resolve(),autosaveRevision=0,autosaveEnabled=false;
 const $=id=>document.getElementById(id);
-const opts=(id,max,min=1)=>{$(id).innerHTML=Array.from({length:max-min+1},(_,i)=>'<option value="'+(i+min)+'">'+(i+min)+'</option>').join('')};
-$('factor886').innerHTML=PROTOCOLO_886.map(f=>'<option value="'+f.codigo+'">'+f.codigo+' — '+f.nombre+'</option>').join('');
-$('correctiveActionState').innerHTML=ESTADOS_ACCION.map(estado=>'<option value="'+estado+'">'+estado.replaceAll('_',' ')+'</option>').join('');
+const opts=(id,max,min=1)=>{$(id).innerHTML=Array.from({length:max-min+1},(_,i)=>'<option value="'+escaparHTML(i+min)+'">'+escaparHTML(i+min)+'</option>').join('')};
+$('factor886').innerHTML=PROTOCOLO_886.map(f=>'<option value="'+escaparHTML(f.codigo)+'">'+escaparHTML(f.codigo)+' — '+escaparHTML(f.nombre)+'</option>').join('');
+$('correctiveActionState').innerHTML=ESTADOS_ACCION.map(estado=>'<option value="'+escaparHTML(estado)+'">'+escaparHTML(estado.replaceAll('_',' '))+'</option>').join('');
 $('correctiveActionDate').value=new Date().toISOString().slice(0,10);
 
-function badge(s){s=String(s||'');let c=s.includes('CONFIRMADO')?'confirmado':s.includes('EVALUADO')?'evaluado':s.includes('PENDIENTE')?'pendiente':s.includes('NO DETERMINABLE')?'nd':s.includes('SEGURIDAD')?'seguridad':'propuesta';return '<span class="badge '+c+'">'+s+'</span>'}
+function badge(s){s=String(s||'');let c=s.includes('CONFIRMADO')?'confirmado':s.includes('EVALUADO')?'evaluado':s.includes('PENDIENTE')?'pendiente':s.includes('NO DETERMINABLE')?'nd':s.includes('SEGURIDAD')?'seguridad':'propuesta';return '<span class="badge '+c+'">'+escaparHTML(s)+'</span>'}
 function renderInformePreliminar(){
  const box=$('preliminar');
  const corridas=Array.isArray(state.corridasIA)?state.corridasIA:[];
@@ -460,7 +460,7 @@ function renderInformePreliminar(){
    const dat=(Array.isArray(a.datos_por_confirmar)?a.datos_por_confirmar:[]).map(x=>'<li>'+escaparHTML(x)+'</li>').join('');
    box.hidden=false;
    box.innerHTML='<h3>Informe preliminar asistido por IA</h3><small><b>Propuesta inicial, no evaluación definitiva.</b> Todo hallazgo debe ser validado por el profesional.</small>'+
-   '<p><b>Resumen:</b> '+(a.resumen||'Sin resumen.')+'</p>'+
+   '<p><b>Resumen:</b> '+escaparHTML(a.resumen||'Sin resumen.')+'</p>'+
    '<p><b>Observaciones propuestas</b></p><ul>'+(obs||'<li>No se propusieron observaciones.</li>')+'</ul>'+
    '<p><b>Factores 886 propuestos</b></p><ul>'+(fac||'<li>No se propusieron factores.</li>')+'</ul>'+
    '<p><b>Métodos potencialmente pertinentes</b></p><ul>'+(met||'<li>Ninguno propuesto.</li>')+'</ul>'+
@@ -495,7 +495,7 @@ function recordatoriosDatosRelacionados(req,metodo){
    const fecha=d.fecha?(()=>{const f=new Date(d.fecha);return String(f.getDate()).padStart(2,'0')+'/'+String(f.getMonth()+1).padStart(2,'0');})():'fecha no registrada';
    const valor=d.valor===undefined||d.valor===null||d.valor===''?'—':String(d.valor);
    const unidad=d.unidad?(' '+d.unidad):'';
-   return '<div class="derived" style="margin:7px 0"><b>Dato relacionado ya confirmado:</b> '+d.nombre+' = '+valor+unidad+' para '+d.metodo+' el '+fecha+'.<br><small>Recordatorio: este dato no se convierte ni selecciona automáticamente la categoría/puntaje de '+metodo+'.</small></div>';
+   return '<div class="derived" style="margin:7px 0"><b>Dato relacionado ya confirmado:</b> '+escaparHTML(d.nombre)+' = '+escaparHTML(valor)+escaparHTML(unidad)+' para '+escaparHTML(d.metodo)+' el '+escaparHTML(fecha)+'.<br><small>Recordatorio: este dato no se convierte ni selecciona automáticamente la categoría/puntaje de '+escaparHTML(metodo)+'.</small></div>';
  }).join('');
 }
 function renderREBAEvidenceScope(){
@@ -539,10 +539,10 @@ function datosMetodo(metodo,evidenciaId){
 }
 function opcionesHTML(req,actual){
  const id=req.key.replace(/[^a-zA-Z0-9]/g,'_');
- if(req.type==='number') return '<input id="req_'+id+'" type="number" '+(req.step?'step="'+req.step+'"':'')+' value="'+(actual?.valor??'')+'" placeholder="Ingresá un valor">';
- if(req.type==='angle') return '<div><div class="row"><input id="req_'+id+'" type="number" step="0.1" min="0" value="'+(actual?.valor??'')+'" placeholder="Ej. 47.2"><button type="button" class="secondary measure-btn" data-measure-key="'+req.key+'" data-measure-mode="'+(req.measureMode||'SEGMENTOS')+'">📐 Medir en foto</button></div><small>Podés ingresar el valor manualmente si fue medido por otro medio.</small></div>';
- if(req.type==='boolean') return '<select id="req_'+id+'"><option value="">Seleccionar</option><option value="false" '+(String(actual?.valor)==='false'?'selected':'')+'>No</option><option value="true" '+(String(actual?.valor)==='true'?'selected':'')+'>Sí</option></select>';
- return '<select id="req_'+id+'"><option value="">Seleccionar</option>'+req.options.map(o=>'<option value="'+o+'" '+(String(actual?.valor)===String(o)?'selected':'')+'>'+o+'</option>').join('')+'</select>';
+ if(req.type==='number') return '<input id="req_'+escaparHTML(id)+'" type="number" '+(req.step?'step="'+escaparHTML(req.step)+'"':'')+' value="'+escaparHTML(actual?.valor??'')+'" placeholder="Ingresá un valor">';
+ if(req.type==='angle') return '<div><div class="row"><input id="req_'+escaparHTML(id)+'" type="number" step="0.1" min="0" value="'+escaparHTML(actual?.valor??'')+'" placeholder="Ej. 47.2"><button type="button" class="secondary measure-btn" data-measure-key="'+escaparHTML(req.key)+'" data-measure-mode="'+escaparHTML(req.measureMode||'SEGMENTOS')+'">📐 Medir en foto</button></div><small>Podés ingresar el valor manualmente si fue medido por otro medio.</small></div>';
+ if(req.type==='boolean') return '<select id="req_'+escaparHTML(id)+'"><option value="">Seleccionar</option><option value="false" '+(String(actual?.valor)==='false'?'selected':'')+'>No</option><option value="true" '+(String(actual?.valor)==='true'?'selected':'')+'>Sí</option></select>';
+ return '<select id="req_'+escaparHTML(id)+'"><option value="">Seleccionar</option>'+req.options.map(o=>'<option value="'+escaparHTML(o)+'" '+(String(actual?.valor)===String(o)?'selected':'')+'>'+escaparHTML(o)+'</option>').join('')+'</select>';
 }
 
 function renderDatosRequeridos(){
@@ -558,18 +558,18 @@ function renderDatosRequeridos(){
      const estado=actual?'CONFIRMADO':'PENDIENTE';
      const recordatorio=recordatoriosDatosRelacionados(req,m);
      const evid=actual?.evidencias||[];
-     const evOpts=state.evidencias.map(e=>'<option value="'+e.id+'" '+(Array.isArray(evid)&&evid.includes(e.id)?'selected':'')+'>'+e.descripcion+'</option>').join('');
+   const evOpts=state.evidencias.map(e=>'<option value="'+escaparHTML(e.id)+'" '+(Array.isArray(evid)&&evid.includes(e.id)?'selected':'')+'>'+escaparHTML(e.descripcion)+'</option>').join('');
      const reutilizado=Boolean(actual&&actual.metodo!==m);
      const notaReutilizado=reutilizado?'<div class="derived"><b>Dato confirmado reutilizado:</b> '+escaparHTML(actual.valor)+' '+escaparHTML(actual.unidad||'')+' · '+escaparHTML(actual.nombre||actual.variable)+' ('+escaparHTML(actual.metodo||'registro general')+'). Se conserva su origen; no se convierte.</div>':'';
       const estimationKey=claveEstimacionParaRequisito(m,req.key);
       const poseEstimate=req.type==='angle'&&estimationKey?ultimaEstimacionPose(estimationKey):null;
-      const propuestaPose=poseEstimate&&!reutilizado?'<div class="derived"><b>Sugerencia pendiente de revisión — estimación 2D:</b> '+poseEstimate.valor.toFixed(1)+' '+escaparHTML(poseEstimate.unidad)+' · '+escaparHTML(poseEstimate.referenciaGeometrica||'referencia geométrica no registrada')+' · visibilidad mínima '+Math.round(poseEstimate.visibilidadMinima*100)+'%. '+escaparHTML(poseEstimate.interpretacion)+'<br><small>Copiar solo completa el campo; todavía requiere confirmación profesional y no confirma el sentido anatómico ni otros modificadores.</small><br><button type="button" class="secondary" data-use-pose-estimate="'+req.key+'" data-pose-estimate-key="'+estimationKey+'" data-evidence-id="'+poseEstimate.evidenciaId+'">Copiar al campo para revisar</button> <small id="pose-estimate-status-'+id+'"></small></div>':'';
+      const propuestaPose=poseEstimate&&!reutilizado?'<div class="derived"><b>Sugerencia pendiente de revisión — estimación 2D:</b> '+escaparHTML(poseEstimate.valor.toFixed(1))+' '+escaparHTML(poseEstimate.unidad)+' · '+escaparHTML(poseEstimate.referenciaGeometrica||'referencia geométrica no registrada')+' · visibilidad mínima '+escaparHTML(Math.round(poseEstimate.visibilidadMinima*100))+'%. '+escaparHTML(poseEstimate.interpretacion)+'<br><small>Copiar solo completa el campo; todavía requiere confirmación profesional y no confirma el sentido anatómico ni otros modificadores.</small><br><button type="button" class="secondary" data-use-pose-estimate="'+escaparHTML(req.key)+'" data-pose-estimate-key="'+escaparHTML(estimationKey)+'" data-evidence-id="'+escaparHTML(poseEstimate.evidenciaId)+'">Copiar al campo para revisar</button> <small id="pose-estimate-status-'+escaparHTML(id)+'"></small></div>':'';
       const fuenteControl='<div><label>Fuente</label><select id="src_'+id+'"><option>OBSERVACION_CONFIRMADA</option><option>MEDICION_INSTRUMENTAL</option><option>DOCUMENTACION</option></select></div>';
       const evidenciaControl=m==='REBA'?'<div><small>Se asociará a la postura/evidencia seleccionada arriba.</small></div>':m==='RULA'?'<div><small>Se asociará a la evidencia/postura RULA seleccionada arriba.</small></div>':'<div><label>Evidencia</label><select id="ev_'+id+'"><option value="">Sin evidencia específica</option>'+evOpts+'</select></div>';
-      const controles=reutilizado?'':opcionesHTML(req,actual)+'<div class="grid" style="margin-top:6px">'+fuenteControl+evidenciaControl+'</div>'+propuestaPose+'<button type="button" class="secondary" data-confirm-req="'+m+'" data-key="'+req.key+'">'+(actual?'Actualizar dato confirmado':'Confirmar dato')+'</button>';
-     return '<div class="item"><div><b>'+req.label+'</b> '+badge(reutilizado?'REUTILIZADO — CONFIRMADO':estado)+'</div><small>Variable: '+req.key+' · Unidad: '+req.unit+'</small>'+recordatorio+notaReutilizado+controles+'</div>';
+     const controles=reutilizado?'':opcionesHTML(req,actual)+'<div class="grid" style="margin-top:6px">'+fuenteControl+evidenciaControl+'</div>'+propuestaPose+'<button type="button" class="secondary" data-confirm-req="'+escaparHTML(m)+'" data-key="'+escaparHTML(req.key)+'">'+(actual?'Actualizar dato confirmado':'Confirmar dato')+'</button>';
+     return '<div class="item"><div><b>'+escaparHTML(req.label)+'</b> '+badge(reutilizado?'REUTILIZADO — CONFIRMADO':estado)+'</div><small>Variable: '+escaparHTML(req.key)+' · Unidad: '+escaparHTML(req.unit)+'</small>'+recordatorio+notaReutilizado+controles+'</div>';
    }).join('');
-   return '<div class="item"><h3 style="margin-top:0">'+m+'</h3><small>'+reqs.length+' datos requeridos. Confirmados: '+Object.keys(mapa).length+'/'+reqs.length+'</small>'+filas+'</div>';
+   return '<div class="item"><h3 style="margin-top:0">'+escaparHTML(m)+'</h3><small>'+reqs.length+' datos requeridos. Confirmados: '+Object.keys(mapa).length+'/'+reqs.length+'</small>'+filas+'</div>';
  }).join('');
  box.querySelectorAll('[data-confirm-req]').forEach(btn=>btn.onclick=()=>confirmarDatoMetodo(btn.dataset.confirmReq,btn.dataset.key));
  box.querySelectorAll('[data-measure-key]').forEach(btn=>btn.onclick=()=>abrirMedidor(btn.dataset.measureKey,btn.dataset.measureMode));
@@ -663,7 +663,7 @@ function renderPosturasConfirmadas(){
    const rows=Object.values(p.segmentos||{}).map(s=>{
      const lado=s.lado?(' · '+s.lado):'';
      const origen=s.medicion?'medición sobre evidencia':'valor confirmado';
-     return '<div class="item"><b>'+s.segmento+lado+'</b> — '+(s.angulo===null?'No determinable':Number(s.angulo).toFixed(1)+'°')+'<br><small>'+origen+' · '+s.estado+'</small></div>';
+     return '<div class="item"><b>'+escaparHTML(s.segmento+lado)+'</b> — '+(s.angulo===null?'No determinable':Number(s.angulo).toFixed(1)+'°')+'<br><small>'+escaparHTML(origen+' · '+s.estado)+'</small></div>';
    }).join('');
    return '<div class="ai-box"><b>'+escaparHTML(p.descripcion)+'</b><br><small>Evidencia: '+escaparHTML(ev?.descripcion||p.evidenciaId)+' · estado: '+escaparHTML(p.estado)+'</small>'+(rows||'<div><small>Postura asociada; todavía no hay segmentos angulares confirmados.</small></div>')+'</div>';
  }).join('');
@@ -724,8 +724,8 @@ function renderAplicabilidad(){
   if(!saved)return item;
   return {...item,estado:'EVALUADO',motivo:'Evaluación '+key+' calculada y guardada. '+etiquetaPuntajeEvaluacion(saved)+' · '+etiquetaRiesgoEvaluacion(saved)+'.',datosFaltantes:[],evaluacionId:saved.id||null};
  });
- panel.innerHTML=actualizados.map(r=>'<div class="item"><b>'+r.nombre+'</b> — '+badge(r.estado)+'<br><small>'+r.motivo+'</small>'+((r.datosFaltantes||[]).length?'<br><small><b>Datos faltantes:</b> '+r.datosFaltantes.join(', ')+'</small>':'')+'</div>').join('');
- const norm=$('normativeList'); if(norm)norm.innerHTML=CATALOGO_NORMATIVO.map(n=>'<div style="margin:7px 0"><b>'+n.titulo+'</b> <small>['+n.tipo+' · '+n.version+']</small><br><small>'+n.rol+'</small></div>').join('');
+ panel.innerHTML=actualizados.map(r=>'<div class="item"><b>'+escaparHTML(r.nombre)+'</b> — '+badge(r.estado)+'<br><small>'+escaparHTML(r.motivo)+'</small>'+((r.datosFaltantes||[]).length?'<br><small><b>Datos faltantes:</b> '+r.datosFaltantes.map(escaparHTML).join(', ')+'</small>':'')+'</div>').join('');
+   const norm=$('normativeList'); if(norm)norm.innerHTML=CATALOGO_NORMATIVO.map(n=>'<div style="margin:7px 0"><b>'+escaparHTML(n.titulo)+'</b> <small>['+escaparHTML(n.tipo)+' · '+escaparHTML(n.version)+']</small><br><small>'+escaparHTML(n.rol)+'</small></div>').join('');
 }
 function registrarDatosDirectosConfirmados(metodo,values,evidenciaId){
  if(!Array.isArray(state.datos))state.datos=[];
@@ -790,7 +790,7 @@ function renderSeguimientoLongitudinal(){
  afterSelect.innerHTML='<option value="">Seleccioná una reevaluación</option>'+reevals.map(({item,index,id})=>'<option value="'+escaparHTML(id)+'">'+escaparHTML(etiquetaEvaluacion(item,index))+'</option>').join('');
  afterSelect.value=reevals.some(entry=>entry.id===priorAfter)?priorAfter:'';
  const visibleActions=actions.filter(action=>!hiddenActions.has(action.id));
- $('correctiveActionsList').innerHTML=visibleActions.length?visibleActions.map(action=>'<article class="item"><b>'+escaparHTML(action.descripcion)+'</b><br><small>Base: '+escaparHTML(action.evaluacionBaseId||action.evaluacionId||'no vinculada')+' · registrada: '+escaparHTML(action.fechaRegistro||action.creadoEn||'sin fecha')+' · responsable: '+escaparHTML(action.responsable||'no informado')+' · vencimiento: '+escaparHTML(action.fechaCompromiso||'no informado')+' · implementación: '+escaparHTML(action.fechaImplementacion||'no informada')+'</small><label>Estado de la acción</label><select data-corrective-action-status="'+escaparHTML(action.id)+'">'+ESTADOS_ACCION.map(status=>'<option value="'+status+'" '+(status===action.estado?'selected':'')+'>'+status.replaceAll('_',' ')+'</option>').join('')+'</select> <button type="button" class="danger" data-hide-corrective-action="'+escaparHTML(action.id)+'">🗑️ Quitar</button></article>').join(''):'<small>Todavía no hay acciones correctivas registradas.</small>';
+ $('correctiveActionsList').innerHTML=visibleActions.length?visibleActions.map(action=>'<article class="item"><b>'+escaparHTML(action.descripcion)+'</b><br><small>Base: '+escaparHTML(action.evaluacionBaseId||action.evaluacionId||'no vinculada')+' · registrada: '+escaparHTML(action.fechaRegistro||action.creadoEn||'sin fecha')+' · responsable: '+escaparHTML(action.responsable||'no informado')+' · vencimiento: '+escaparHTML(action.fechaCompromiso||'no informado')+' · implementación: '+escaparHTML(action.fechaImplementacion||'no informada')+'</small><label>Estado de la acción</label><select data-corrective-action-status="'+escaparHTML(action.id)+'">'+ESTADOS_ACCION.map(status=>'<option value="'+escaparHTML(status)+'" '+(status===action.estado?'selected':'')+'>'+escaparHTML(status.replaceAll('_',' '))+'</option>').join('')+'</select> <button type="button" class="danger" data-hide-corrective-action="'+escaparHTML(action.id)+'">🗑️ Quitar</button></article>').join(''):'<small>Todavía no hay acciones correctivas registradas.</small>';
  const byId=new Map(evaluations.map(entry=>[entry.id,entry]));
  const linked=results.map((item,index)=>({item,index,id:idEvaluacion(item,index,state.id),link:vinculoSeguimientoParaEvaluacion(state,idEvaluacion(item,index,state.id),item)})).filter(({id,link})=>link&&!hiddenComparisons.has(id)&&!hiddenActions.has(link.accionCorrectivaId));
  $('evaluationComparison').innerHTML=linked.length?linked.map(({item,index,id,link})=>{
@@ -798,7 +798,7 @@ function renderSeguimientoLongitudinal(){
    const action=actions.find(entry=>entry.id===link.accionCorrectivaId);
    const change=comparison.comparable?compararEtiquetaRiesgo(base?.item,item):null;
    const score=comparison.comparable?'Puntaje/LI: '+comparison.valorBase+' → '+comparison.valorPosterior+' · '+change.tendencia:'comparación numérica no disponible ('+(comparison.motivo||'evaluación base no encontrada')+')';
-   return '<article class="item"><b>Ciclo preventivo · '+(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b><p><b>Antes:</b> '+(base?escaparHTML(etiquetaPuntajeEvaluacion(base.item)+' · '+etiquetaRiesgoEvaluacion(base.item)):'Evaluación base no encontrada: '+escaparHTML(link.evaluacionBaseId))+'</p><p><b>Acción:</b> '+escaparHTML(action?.descripcion||'no vinculada')+' · responsable: '+escaparHTML(action?.responsable||'no informado')+' · estado: '+escaparHTML(String(action?.estado||'no informado').replaceAll('_',' '))+'</p><p><b>Después:</b> '+escaparHTML(etiquetaPuntajeEvaluacion(item)+' · '+etiquetaRiesgoEvaluacion(item))+'</p><small>'+escaparHTML(score)+'</small> <button type="button" class="danger" data-hide-comparison="'+escaparHTML(id)+'">🗑️ Quitar</button></article>';
+   return '<article class="item"><b>Ciclo preventivo · '+escaparHTML(item.metodo?.nombre||item.metodo?.id||'Evaluación')+'</b><p><b>Antes:</b> '+(base?escaparHTML(etiquetaPuntajeEvaluacion(base.item)+' · '+etiquetaRiesgoEvaluacion(base.item)):'Evaluación base no encontrada: '+escaparHTML(link.evaluacionBaseId))+'</p><p><b>Acción:</b> '+escaparHTML(action?.descripcion||'no vinculada')+' · responsable: '+escaparHTML(action?.responsable||'no informado')+' · estado: '+escaparHTML(String(action?.estado||'no informado').replaceAll('_',' '))+'</p><p><b>Después:</b> '+escaparHTML(etiquetaPuntajeEvaluacion(item)+' · '+etiquetaRiesgoEvaluacion(item))+'</p><small>'+escaparHTML(score)+'</small> <button type="button" class="danger" data-hide-comparison="'+escaparHTML(id)+'">🗑️ Quitar</button></article>';
  }).join(''):'<small>No hay reevaluaciones vinculadas. Elegí Antes, una acción y Después, y vinculalas desde aquí.</small>';
  document.querySelectorAll('[data-corrective-action-status]').forEach(element=>element.onchange=async()=>{
    const index=state.accionesCorrectivas.findIndex(action=>action.id===element.dataset.correctiveActionStatus);
@@ -863,11 +863,11 @@ function render(){
  const hayInforme=Boolean(state.resultados.length||state.accionesCorrectivas?.length||state.datos.length||state.evidencias.length||state.observaciones.length||state.exposiciones?.length||state.factores.length);
  document.querySelectorAll('.guided-result').forEach(x=>x.classList.toggle('guided-hidden',!hayInforme));
  $('evidenceList').innerHTML=state.evidencias.map(e=>{
-   const media=e.previewUrl ? (e.mime && e.mime.startsWith('video/') ? '<video controls style="max-width:100%;max-height:260px;margin-top:8px" src="'+e.previewUrl+'"></video>' : e.mime && e.mime.startsWith('image/') ? '<img style="max-width:100%;max-height:260px;margin-top:8px;border-radius:8px" src="'+e.previewUrl+'" alt="Evidencia">' : '') : '';
+   const media=e.previewUrl ? (e.mime && e.mime.startsWith('video/') ? '<video controls style="max-width:100%;max-height:260px;margin-top:8px" src="'+escaparHTML(e.previewUrl)+'"></video>' : e.mime && e.mime.startsWith('image/') ? '<img style="max-width:100%;max-height:260px;margin-top:8px;border-radius:8px" src="'+escaparHTML(e.previewUrl)+'" alt="Evidencia">' : '') : '';
     const archivo=e.archivoNombre ? '<small>Archivo: '+escaparHTML(e.archivoNombre)+' · '+Math.round((e.archivoSize||0)/1024)+' KB</small>' : '<small>Sin archivo adjunto</small>';
     const conversión=e.convertida ? '<br><small>Vista previa y análisis preparados desde una copia JPEG orientada; el original se conserva en esta sesión.</small>' : '';
     const error=e.errorRecuperacion ? '<br><small role="alert">El archivo original no está disponible en el almacenamiento local; no se generó una vista previa.</small>' : e.errorImportacion ? '<br><small role="alert">No se pudo preparar este archivo para vista previa o análisis.</small>' : '';
-    return '<div class="item"><div class="row" style="justify-content:space-between;align-items:center"><b>'+escaparHTML(e.descripcion)+'</b> · '+escaparHTML(e.tipo)+'<button type="button" class="danger" data-delete-evidence="'+e.id+'">Eliminar</button></div><br>'+archivo+media+conversión+error+'</div>';
+    return '<div class="item"><div class="row" style="justify-content:space-between;align-items:center"><b>'+escaparHTML(e.descripcion)+'</b> · '+escaparHTML(e.tipo)+'<button type="button" class="danger" data-delete-evidence="'+escaparHTML(e.id)+'">Eliminar</button></div><br>'+archivo+media+conversión+error+'</div>';
  }).join('');
  const deleteEvidenceSelect=$('deleteEvidenceSelect');
  if(deleteEvidenceSelect){const selected=deleteEvidenceSelect.value;deleteEvidenceSelect.innerHTML=state.evidencias.length?state.evidencias.map(e=>'<option value="'+escaparHTML(e.id)+'">'+escaparHTML(e.descripcion||e.archivoNombre||e.id)+'</option>').join(''):'<option value="">Sin evidencias</option>';deleteEvidenceSelect.value=state.evidencias.some(e=>e.id===selected)?selected:(state.evidencias[0]?.id||'');$('deleteSelectedEvidenceBtn').disabled=!deleteEvidenceSelect.value;}
@@ -878,12 +878,12 @@ function render(){
    const f=x.frecuencia||{};
    const d=x.duracionPorEvento||{};
    const estado=f.estado||'PENDIENTE';
-   return '<div class="item">'+badge(estado)+' <b>'+String(x.evento||'Exposición')+'</b><br>'+
-     '<small>Frecuencia: '+(f.valor==null?'No determinada':f.valor+' '+(f.unidad||''))+
-     ' · Duración/evento: '+(d.valor==null?'No determinada':d.valor+' '+(d.unidad||''))+
-     ' · Período: '+(x.periodoObservado||'No especificado')+
-     ' · Fuente: '+(x.origen||'No especificada')+'</small><br>'+
-     '<small>Caracterización de exposición; no entra automáticamente como dato de cálculo.</small><br><button type="button" class="danger" data-delete-exposure="'+x.id+'">Eliminar exposición</button></div>';
+   return '<div class="item">'+badge(estado)+' <b>'+escaparHTML(x.evento||'Exposición')+'</b><br>'+
+     '<small>Frecuencia: '+escaparHTML(f.valor==null?'No determinada':f.valor+' '+(f.unidad||''))+
+     ' · Duración/evento: '+escaparHTML(d.valor==null?'No determinada':d.valor+' '+(d.unidad||''))+
+     ' · Período: '+escaparHTML(x.periodoObservado||'No especificado')+
+     ' · Fuente: '+escaparHTML(x.origen||'No especificada')+'</small><br>'+
+     '<small>Caracterización de exposición; no entra automáticamente como dato de cálculo.</small><br><button type="button" class="danger" data-delete-exposure="'+escaparHTML(x.id)+'">Eliminar exposición</button></div>';
  }).join('');
  $('obsList').innerHTML=(()=>{const obs=Array.isArray(state.observaciones)?state.observaciones:[],nd=obs.filter(x=>['NO_DETERMINABLE','NO DETERMINABLE'].includes(x.clasificacion)),reales=obs.filter(x=>!['NO_DETERMINABLE','NO DETERMINABLE'].includes(x.clasificacion)),card=x=>'<article class="item compact-review-item">'+badge(x.estadoValidacion)+(x.yaRechazado?'<span class="badge pendiente">Antecedente rechazado: '+escaparHTML(x.yaRechazado.id)+'</span>':'')+' <b>'+escaparHTML(x.descripcion||'Observación')+'</b><div class="compact-controls"><small>Clasificación</small> <select data-obs-classification="'+escaparHTML(x.id)+'"><option '+(x.clasificacion==='OBSERVADO'?'selected':'')+'>OBSERVADO</option><option '+(x.clasificacion==='ESTIMADO'?'selected':'')+'>ESTIMADO</option><option '+(['NO_DETERMINABLE','NO DETERMINABLE'].includes(x.clasificacion)?'selected':'')+'>NO_DETERMINABLE</option><option '+(x.clasificacion==='DESCONOCIDA'?'selected':'')+'>DESCONOCIDA</option></select> <small>Validación</small> <select data-obs-validation="'+escaparHTML(x.id)+'"><option '+(x.estadoValidacion==='PENDIENTE'?'selected':'')+'>PENDIENTE</option><option '+(x.estadoValidacion==='CONFIRMADO'?'selected':'')+'>CONFIRMADO</option><option '+(x.estadoValidacion==='MODIFICADO'?'selected':'')+'>MODIFICADO</option><option '+(x.estadoValidacion==='RECHAZADO'?'selected':'')+'>RECHAZADO</option></select></div></article>',html=reales.map(card).join('');return html+(nd.length?'<details class="compact-review-details"><summary>No determinables ('+nd.length+')</summary>'+nd.map(card).join('')+'</details>':'');})();
 document.querySelectorAll('[data-obs-classification]').forEach(el=>{
@@ -893,8 +893,8 @@ document.querySelectorAll('[data-obs-classification]').forEach(el=>{
  };
 });
 document.querySelectorAll('[data-obs-validation]').forEach(el=>el.onchange=()=>{const o=state.observaciones.find(x=>x.id===el.dataset.obsValidation);if(o){o.estadoValidacion=el.value;render();}});
- $('manifList').innerHTML=state.manifestaciones.map(x=>'<div class="item"><b>Manifestación:</b> '+x.text+' <small>'+x.contexto+'</small></div>').join('');
- $('dudaList').innerHTML=state.dudas.map(x=>'<div class="item">'+badge('PENDIENTE')+' '+x.text+' <small>'+x.evidencia+'</small></div>').join('');
+ $('manifList').innerHTML=state.manifestaciones.map(x=>'<div class="item"><b>Manifestación:</b> '+escaparHTML(x.text)+' <small>'+escaparHTML(x.contexto)+'</small></div>').join('');
+ $('dudaList').innerHTML=state.dudas.map(x=>'<div class="item">'+badge('PENDIENTE')+' '+escaparHTML(x.text)+' <small>'+escaparHTML(x.evidencia)+'</small></div>').join('');
  $('factorList').innerHTML=(()=>{const fac=Array.isArray(state.factores)?state.factores:[],nd=fac.filter(f=>['NO DETERMINABLE','NO_DETERMINABLE'].includes(f.estado)),reales=fac.filter(f=>!['NO DETERMINABLE','NO_DETERMINABLE'].includes(f.estado)),card=f=>'<article class="item compact-review-item">'+badge(f.estado)+(f.yaRechazado?'<span class="badge pendiente">Antecedente rechazado: '+escaparHTML(f.yaRechazado.id)+'</span>':'')+' <b>'+escaparHTML(f.codigo||'Factor')+' — '+escaparHTML(f.nombre||f.texto||'')+'</b><small>'+escaparHTML(f.planilla||'')+'</small><small>'+escaparHTML(f.descripcion||'')+'</small><div class="compact-controls"><select data-factor-state="'+escaparHTML(f.id)+'"><option '+(f.estado==='PROPUESTA IA'?'selected':'')+'>PROPUESTA IA</option><option '+(f.estado==='CONFIRMADO POR PROFESIONAL'?'selected':'')+'>CONFIRMADO POR PROFESIONAL</option><option '+(f.estado==='RECHAZADO'?'selected':'')+'>RECHAZADO</option><option '+(['NO DETERMINABLE','NO_DETERMINABLE'].includes(f.estado)?'selected':'')+'>NO DETERMINABLE</option></select><button type="button" class="danger" data-delete-factor="'+escaparHTML(f.id)+'">Eliminar</button></div></article>',html=reales.map(card).join('');return html+(nd.length?'<details class="compact-review-details"><summary>No determinables ('+nd.length+')</summary>'+nd.map(card).join('')+'</details>':'');})();
 document.querySelectorAll('[data-factor-state]').forEach(el=>el.onchange=()=>{const f=state.factores.find(x=>x.id===el.dataset.factorState);if(f){f.estado=el.value;render();}});
 async function confirmarTodasObservacionesYFactores(){
@@ -937,9 +937,9 @@ document.querySelectorAll('[data-delete-factor]').forEach(el=>el.onclick=()=>{
  const id=el.dataset.deleteFactor;
  if(confirm('¿Eliminar esta propuesta/factor?')){state.factores=state.factores.filter(x=>x.id!==id);render();}
 });
- $('segList').innerHTML=state.seguridad.map(x=>'<div class="item">'+badge(x.estado)+' '+x.descripcion+'</div>').join('');
- const confirmed=state.factores.filter(f=>f.estado==='CONFIRMADO POR PROFESIONAL'); const suggested=[...new Set(confirmed.flatMap(f=>f.metodosRelacionados))]; $('suggestions').innerHTML=suggested.length?'Sugerencias orientativas: '+suggested.join(', ')+'. La decisión sigue siendo profesional.':'Sin sugerencias hasta confirmar factores.';
- $('dataList').innerHTML=state.datos.map(d=>'<div class="item">'+badge('CONFIRMADO POR PROFESIONAL')+' <b>'+d.nombre+'</b>: '+d.valor+' '+d.unidad+' <small>('+d.origen+')</small></div>').join('');
+ $('segList').innerHTML=state.seguridad.map(x=>'<div class="item">'+badge(x.estado)+' '+escaparHTML(x.descripcion)+'</div>').join('');
+ const confirmed=state.factores.filter(f=>f.estado==='CONFIRMADO POR PROFESIONAL'); const suggested=[...new Set(confirmed.flatMap(f=>f.metodosRelacionados))]; $('suggestions').innerHTML=suggested.length?'Sugerencias orientativas: '+suggested.map(escaparHTML).join(', ')+'. La decisión sigue siendo profesional.':'Sin sugerencias hasta confirmar factores.';
+ $('dataList').innerHTML=state.datos.map(d=>'<div class="item">'+badge('CONFIRMADO POR PROFESIONAL')+' <b>'+escaparHTML(d.nombre)+'</b>: '+escaparHTML(d.valor)+' '+escaparHTML(d.unidad)+' <small>('+escaparHTML(d.origen)+')</small></div>').join('');
  const ms=[...document.querySelectorAll('.metodo:checked')].map(x=>x.value);
  $('datosRequeridosList').hidden=!(Array.isArray(ms)&&ms.includes('NIOSH'));
  $('methodSummary').textContent=ms.length?'Seleccionados por el profesional: '+ms.join(', '):'Todavía no hay métodos seleccionados.';
@@ -964,7 +964,7 @@ document.querySelectorAll('[data-delete-factor]').forEach(el=>el.onclick=()=>{
       (parciales?'<details><summary>Ver puntuaciones intermedias y ajustes</summary><ul>'+parciales+'</ul></details>':'')+
       (evidencias.length?'<small>Evidencias asociadas: '+evidencias.map(escaparHTML).join(', ')+'</small><br>':'')+'<small>Evento '+escaparHTML(evaluacionId)+' · snapshot: '+escaparHTML(r.fecha||'fecha no registrada')+(baseId?' · base: '+escaparHTML(baseId):'')+(actionLink?' · acción: '+escaparHTML(actionLink.descripcion):'')+'</small></article>';
   }).join('');
- const intentosNIOSHHTML=(state.intentosNIOSH||[]).map(i=>'<div class="item"><b>NIOSH · intento no aplicable</b><br><small>'+i.resultado.motivoAplicabilidad+'</small><br><small>Intento conservado para trazabilidad · '+i.fecha+'</small></div>').join('');
+ const intentosNIOSHHTML=(state.intentosNIOSH||[]).map(i=>'<div class="item"><b>NIOSH · intento no aplicable</b><br><small>'+escaparHTML(i.resultado?.motivoAplicabilidad||'')+'</small><br><small>Intento conservado para trazabilidad · '+escaparHTML(i.fecha||'')+'</small></div>').join('');
  $('resultsList').innerHTML=resultadosHTML+intentosNIOSHHTML;
  renderSeguimientoLongitudinal();
  const cierre=contarResumenCierre(state);
@@ -980,7 +980,7 @@ document.querySelectorAll('[data-delete-factor]').forEach(el=>el.onclick=()=>{
   ['Acciones correctivas registradas',(state.accionesCorrectivas||[]).length],
   ['Intentos NIOSH no aplicables',cierre.intentosNIOSH],
  ];
- $('summary').innerHTML='<div class="summary-grid">'+contadoresCierre.map(([label,cantidad])=>'<p class="summary-counter"><b>'+label+'</b>'+cantidad+'</p>').join('')+'</div>';
+ $('summary').innerHTML='<div class="summary-grid">'+contadoresCierre.map(([label,cantidad])=>'<p class="summary-counter"><b>'+escaparHTML(label)+'</b>'+cantidad+'</p>').join('')+'</div>';
  programarGuardadoBorrador();
 }
 
@@ -1016,10 +1016,10 @@ function renderDirectCalcPanel(){
  if(output){const recientes=(state.resultados||[]).filter(item=>['RULA','REBA','NIOSH_LEVANTAMIENTO'].includes(item.metodo?.id||item.metodo)).slice(-4).reverse(),vistos=new Set(),unicos=recientes.filter(item=>{const metodo=item.metodo?.id||item.metodo,lado=item.metadata?.ladoPuntuado||item.metadata?.condicionesDirectas?.side||item.metadata?.condicionesDirectasNIOSH?.side||'',resultado=JSON.stringify(item.resultado||{}),clave=[metodo,item.metadata?.evidenciaId||'',lado,resultado].join('|');if(vistos.has(clave))return false;vistos.add(clave);return true;});output.innerHTML=unicos.map(item=>{
   const method=item.metodo?.id||item.metodo,score=item.resultado?.valorPrincipal;
   if(method==='NIOSH_LEVANTAMIENTO'){const d=item.resultado?.detalle||{},compuesto=d.CLI!==undefined;return '<article class="result"><b>'+(compuesto?'NIOSH · CLI '+escaparHTML(formatearNIOSH(d.CLI)):'NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(d.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(d.LI??score)))+'</b><br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?d.CLI:(d.LI??score)))+'</b>'+(compuesto?(d.tareas||[]).map((task,index)=>'<div class="item"><b>'+escaparHTML(task.entrada?.nombre||'Subtarea '+(index+1))+' · STLI '+escaparHTML(formatearNIOSH(task.STLI))+(index===0?' · crítica líder':'')+'</b>'+mostrarMultiplicadoresNIOSH(task.resultado?.detalle||{})+'</div>').join(''):mostrarMultiplicadoresNIOSH(d))+'<br><small>'+((item.resultado?.aplicable===true)?'Dentro de los rangos de aplicabilidad ingresados':'No aplicable: '+escaparHTML(item.resultado?.motivoAplicabilidad||'revisar condiciones'))+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';}
-  const level=method==='RULA'?'Nivel de acción '+item.resultado?.nivelAccion+' · '+(item.resultado?.interpretacion?.title||'')+' — '+(item.resultado?.interpretacion?.desc||''):'Riesgo '+(item.resultado?.nivelRiesgo||'')+' · '+(item.resultado?.accion||'');
+   const level=method==='RULA'?'Nivel de acción '+item.resultado?.nivelAccion+' · '+(item.resultado?.interpretacion?.title||'')+' — '+(item.resultado?.interpretacion?.desc||''):'Riesgo '+(item.resultado?.nivelRiesgo||'')+' · '+(item.resultado?.accion||'');
   const side=item.metadata?.condicionesDirectas?.side==='AMBOS'?'ambos lados':item.metadata?.condicionesDirectas?.side||item.metadata?.ladoPuntuado||'';
   const duplicate=item.metadata?.ladoDuplicadoPorEvaluacionIndividual?' · el lado seleccionado se replicó como entrada técnica para el lado opuesto':'';
-  return '<article class="result"><b>'+escaparHTML(method)+' '+escaparHTML(String(score??'—'))+(method==='RULA'?'/7':'/15')+'</b><br>'+escaparHTML(level)+'<br><small>Lado: '+escaparHTML(side||'no indicado')+duplicate+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';
+  return '<article class="result"><b>'+escaparHTML(method)+' '+escaparHTML(String(score??'—'))+(method==='RULA'?'/7':'/15')+'</b><br>'+escaparHTML(level)+'<br><small>Lado: '+escaparHTML(side||'no indicado')+escaparHTML(duplicate)+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';
  }).join('')+(Array.isArray(state.intentosNIOSH)?state.intentosNIOSH.filter(item=>item.metadata?.condicionesDirectasNIOSH).slice(-2).reverse().map(item=>'<article class="item"><b>NIOSH · intento no aplicable</b><br><small>'+escaparHTML(item.resultado?.motivoAplicabilidad||'Revisar aplicabilidad')+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+'</small></article>').join(''):'');}
  select.onchange=()=>{
   rulaScopeEvidenceId=select.value;rebaScopeEvidenceId=select.value;
@@ -1853,7 +1853,7 @@ function abrirMedidor(key,mode='SEGMENTOS'){
  $('measureInstruction').textContent=modoInstruccion(key,mode);
  const sel=$('measureEvidence');
  const imgs=state.evidencias.filter(e=>e.mime&&e.mime.startsWith('image/')&&e.previewUrl);
- sel.innerHTML=imgs.length?imgs.map(e=>'<option value="'+e.id+'">'+e.descripcion+'</option>').join(''):'<option value="">No hay fotografías utilizables</option>';
+ sel.innerHTML=imgs.length?imgs.map(e=>'<option value="'+escaparHTML(e.id)+'">'+escaparHTML(e.descripcion)+'</option>').join(''):'<option value="">No hay fotografías utilizables</option>';
  $('measureMode').value=mode;
  $('measureOverlay').hidden=false;
  if(imgs.length){sel.value=key.startsWith('reba.')&&imgs.some(e=>e.id===($('rebaPostureEvidence')?.value||''))?$('rebaPostureEvidence').value:imgs[0].id;cargarImagenMedicion();}
@@ -1920,7 +1920,7 @@ function aplicarMedicion(){
  }
  const id=measurementState.key.replace(/[^a-zA-Z0-9]/g,'_'),el=$('req_'+id);
  if(el)el.value=measurementState.angle.toFixed(1);
- $('lastMeasurement').innerHTML='<small>Última medición: <b>'+measurementState.angle.toFixed(1)+'°</b> · evidencia '+(state.evidencias.find(e=>e.id===measurementState.evidenceId)?.descripcion||'—')+'. Falta confirmar el dato.</small>';
+ $('lastMeasurement').innerHTML='<small>Última medición: <b>'+measurementState.angle.toFixed(1)+'°</b> · evidencia '+escaparHTML(state.evidencias.find(e=>e.id===measurementState.evidenceId)?.descripcion||'—')+'. Falta confirmar el dato.</small>';
  $('measureOverlay').hidden=true;
 }
 $('measureCanvas').addEventListener('click',ev=>{
@@ -1956,11 +1956,11 @@ $('calcRulaBtn').onclick=async()=>{
     const metadata={caso:state.caso,tarea:state.tarea,datosObservacionales:transformado.entradaObservacional,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,...(evidenciaIds.length===1?{evidenciaId:evidenciaIds[0]}:{}),...(posturaIds.length===1?{posturaId:posturaIds[0]}:{})};
     const guardado=registrarEvaluacion(state,snapshotRULA(transformado.entradaRULA,x,metadata),seguimiento);
     const desglose=Object.entries(x.detalle).map(([k,v])=>'<li><b>'+escaparHTML(k)+':</b> '+escaparHTML(String(v))+'</li>').join('');
-   $('rulaResult').innerHTML='<div class="result"><b>RULA '+x.valorPrincipal+'/7</b> · nivel de acción '+x.nivelAccion+'<br>'+escaparHTML(x.interpretacion.title)+' — '+escaparHTML(x.interpretacion.desc)+'<details><summary>Puntuaciones intermedias por lado y grupo</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+' · derivada por el motor a partir de datos confirmados por el profesional.</small></div>';
+   $('rulaResult').innerHTML='<div class="result"><b>RULA '+escaparHTML(x.valorPrincipal)+'/7</b> · nivel de acción '+escaparHTML(x.nivelAccion)+'<br>'+escaparHTML(x.interpretacion.title)+' — '+escaparHTML(x.interpretacion.desc)+'<details><summary>Puntuaciones intermedias por lado y grupo</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+' · derivada por el motor a partir de datos confirmados por el profesional.</small></div>';
    render();
    if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();
     if(!await guardarBorradorAhora())$('rulaResult').insertAdjacentHTML('beforeend','<div role="alert">El resultado está en pantalla, pero no se pudo confirmar su guardado automático. Revisá el estado de persistencia antes de cerrar.</div>');
- }catch(e){$('rulaResult').innerHTML='<div class="item">'+e.message+'</div>'}
+ }catch(e){$('rulaResult').innerHTML='<div class="item">'+escaparHTML(e.message)+'</div>'}
 };
 
 $('calcRebaBtn').onclick=async()=>{
@@ -2008,12 +2008,12 @@ $('calcRebaBtn').onclick=async()=>{
     const metadata={caso:state.caso,tarea:state.tarea,posturaId:postura?.id||null,evidenciaId,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,datosConfirmados:datosUsados};
     const guardado=registrarEvaluacion(state,snapshotREBA(e,x,metadata),seguimiento);
     const desglose=Object.entries(x.detalle).map(([k,v])=>'<li><b>'+escaparHTML(k)+':</b> '+escaparHTML(String(v))+'</li>').join('');
-   $('rebaResult').innerHTML='<div class="result"><b>REBA '+x.valorPrincipal+'/15</b> · '+x.nivelRiesgo+' · '+x.accion+'<br><small>Postura/evidencia: '+escaparHTML(state.evidencias.find(item=>item.id===evidenciaId)?.descripcion||'datos generales sin evidencia')+'</small>'+
+   $('rebaResult').innerHTML='<div class="result"><b>REBA '+escaparHTML(x.valorPrincipal)+'/15</b> · '+escaparHTML(x.nivelRiesgo)+' · '+escaparHTML(x.accion)+'<br><small>Postura/evidencia: '+escaparHTML(state.evidencias.find(item=>item.id===evidenciaId)?.descripcion||'datos generales sin evidencia')+'</small>'+
       '<br><details><summary>Grupos, tablas y ajustes calculados</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+'</small></div>';
    render();
    if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();
     if(!await guardarBorradorAhora())$('rebaResult').insertAdjacentHTML('beforeend','<div role="alert">El resultado está en pantalla, pero no se pudo confirmar su guardado automático. Revisá el estado de persistencia antes de cerrar.</div>');
- }catch(e){$('rebaResult').innerHTML='<div class="item">'+e.message+'</div>'}
+ }catch(e){$('rebaResult').innerHTML='<div class="item">'+escaparHTML(e.message)+'</div>'}
 };
 $('directCalcRula').onclick=()=>calcularMetodoDirecto('RULA');
 $('directCalcReba').onclick=()=>calcularMetodoDirecto('REBA');
@@ -2262,6 +2262,10 @@ import {
 (function iniciarEvolucionLAF() {
   if (document.getElementById("lafNavModalidades")) return;
 
+  function escaparHTML(valor) {
+    return String(valor ?? "").replace(/[&<>"']/g, caracter => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[caracter]));
+  }
+
   const STORAGE_PRELIMINAR_KEY = "laf_hallazgos_preliminares_guardados_v1";
   const STORAGE_CONVERSIONES_KEY = "laf_registro_conversiones_tecnicas_v1";
 
@@ -2415,11 +2419,11 @@ import {
     }
     if (banner) {
       const avisoResguardo = resguardoPrevio?.resguardado
-        ? `<div style="margin-top:4px;color:#166534;font-weight:600">✔ El borrador técnico anterior ("${resguardoPrevio.nombreCasoResguardado}") fue resguardado íntegramente en IndexedDB antes de iniciar este caso.</div>`
+        ? `<div style="margin-top:4px;color:#166534;font-weight:600">✔ El borrador técnico anterior ("${escaparHTML(resguardoPrevio.nombreCasoResguardado)}") fue resguardado íntegramente en IndexedDB antes de iniciar este caso.</div>`
         : "";
       banner.innerHTML = `
-        <strong>🔗 Evaluación Técnica originada en Hallazgo Preliminar (${hallazgoId})</strong>
-        — <span>Disciplina: <b>${disciplina || "Seguridad e Higiene"}</b>${sector ? ` · Sector: <b>${sector}</b>` : ""}</span>.
+        <strong>🔗 Evaluación Técnica originada en Hallazgo Preliminar (${escaparHTML(hallazgoId)})</strong>
+        — <span>Disciplina: <b>${escaparHTML(disciplina || "Seguridad e Higiene")}</b>${sector ? ` · Sector: <b>${escaparHTML(sector)}</b>` : ""}</span>.
         <div style="margin-top:4px;font-size:12px">
           El título, el contexto preliminar, la fotografía E1 y las propuestas (pendientes de validación) quedaron guardados y verificados en IndexedDB. Completá la <b>Tarea</b> y los datos requeridos cuando corresponda.
         </div>
@@ -2540,7 +2544,7 @@ import {
       mostrarModalidad("PRELIMINAR");
       if (errBox) {
         errBox.innerHTML = `
-          <div><strong>⚠ No se pudo completar la conversión a Evaluación Técnica:</strong> ${errConversion.message || errConversion}</div>
+          <div><strong>⚠ No se pudo completar la conversión a Evaluación Técnica:</strong> ${escaparHTML(errConversion.message || errConversion)}</div>
           <div style="margin-top:4px;font-size:12.5px">El hallazgo NO fue marcado como convertido y todos tus datos fueron preservados. Podés reintentar de forma segura.</div>
         `;
         errBox.hidden = false;
@@ -2560,33 +2564,33 @@ import {
     const conversiones = leerRegistroConversiones();
 
     const htmlTarjetas = (Array.isArray(res.hallazgos)?res.hallazgos:[]).map((h, idx) => {
-      const recs = (Array.isArray(h.recomendacionesPreliminares)?h.recomendacionesPreliminares:[]).map(r => `<li>${r}</li>`).join("");
-      const verifs = (Array.isArray(h.informacionFaltaVerificar)?h.informacionFaltaVerificar:[]).map(v => `<li>${v}</li>`).join("");
+      const recs = (Array.isArray(h.recomendacionesPreliminares)?h.recomendacionesPreliminares:[]).map(r => `<li>${escaparHTML(r)}</li>`).join("");
+      const verifs = (Array.isArray(h.informacionFaltaVerificar)?h.informacionFaltaVerificar:[]).map(v => `<li>${escaparHTML(v)}</li>`).join("");
       const yaFueConvertido = Boolean(conversiones[h.id] || h.convertidoATecnico);
       return `
         <article class="laf-tarjeta-hallazgo ${h.esAlertaPrioritaria ? "prioritaria" : ""}" data-h-idx="${idx}">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px">
             <div>
-              <strong style="font-size:15.5px;color:${h.esAlertaPrioritaria ? "#991b1b" : "#0f172a"}">${h.titulo}</strong>
+          <strong style="font-size:15.5px;color:${h.esAlertaPrioritaria ? "#991b1b" : "#0f172a"}">${escaparHTML(h.titulo)}</strong>
               <div style="font-size:12px;color:#475569;margin-top:2px">
-                Disciplina: <b>${h.disciplina}</b> · <small>ID: ${h.id}</small>
+                Disciplina: <b>${escaparHTML(h.disciplina)}</b> · <small>ID: ${escaparHTML(h.id)}</small>
                 ${yaFueConvertido ? ` · <span class="badge confirmado">✔ Convertido y verificado en IndexedDB</span>` : ""}
               </div>
             </div>
-            <span class="badge ${h.esAlertaPrioritaria ? "rechazado" : "propuesta"}">${h.nivelAtencionPreliminar}</span>
+            <span class="badge ${h.esAlertaPrioritaria ? "rechazado" : "propuesta"}">${escaparHTML(h.nivelAtencionPreliminar)}</span>
           </div>
 
           <div style="font-size:13.5px;line-height:1.5">
-            <p style="margin:6px 0"><strong>Lo observado en la imagen:</strong> ${h.evidenciaObservada}</p>
-            <p style="margin:6px 0"><strong>Riesgo potencial (inferencia preliminar):</strong> ${h.riesgoPotencial}</p>
+            <p style="margin:6px 0"><strong>Lo observado en la imagen:</strong> ${escaparHTML(h.evidenciaObservada)}</p>
+            <p style="margin:6px 0"><strong>Riesgo potencial (inferencia preliminar):</strong> ${escaparHTML(h.riesgoPotencial)}</p>
             <div style="background:#f0fdf4;border:1px solid #bbf7d0;padding:10px 12px;border-radius:8px;margin:8px 0">
               <strong>Recomendaciones preliminares:</strong>
               <ul style="margin:4px 0 0 18px;padding:0">${recs}</ul>
             </div>
-            <p style="margin:6px 0"><strong>Acción inmediata sugerida:</strong> ${h.accionInmediataSugerida}</p>
+            <p style="margin:6px 0"><strong>Acción inmediata sugerida:</strong> ${escaparHTML(h.accionInmediataSugerida)}</p>
             ${verifs ? `<div style="margin:6px 0"><strong>Requiere verificación profesional en el lugar:</strong><ul style="margin:4px 0 0 18px;padding:0">${verifs}</ul></div>` : ""}
             <p style="margin:8px 0 0 0;font-size:12px;color:#475569;border-top:1px dashed #cbd5e1;padding-top:6px">
-              <strong>Confianza / limitación de la interpretación visual:</strong> ${h.confianzaLimitacionVisual}
+              <strong>Confianza / limitación de la interpretación visual:</strong> ${escaparHTML(h.confianzaLimitacionVisual)}
             </p>
           </div>
 
@@ -2606,7 +2610,7 @@ import {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
             <span class="badge propuesta">ORIENTACIÓN PRELIMINAR (NO EQUIVALE A MATRIZ DE RIESGO NI EVALUACIÓN TÉCNICA)</span>
-            ${res.sintesisCliente ? `<p style="margin:6px 0 0 0;font-weight:600;font-size:14px">${res.sintesisCliente}</p>` : ""}
+            ${res.sintesisCliente ? `<p style="margin:6px 0 0 0;font-weight:600;font-size:14px">${escaparHTML(res.sintesisCliente)}</p>` : ""}
           </div>
           <button type="button" id="lafBtnDescargarFichaPre" class="secondary">📄 Descargar ficha preliminar (.html)</button>
         </div>
@@ -2682,7 +2686,7 @@ import {
           return `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;margin-top:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;flex-wrap:wrap">
               <div>
-                <b>${item.hallazgo?.titulo || "Hallazgo"}</b> · <small>${item.referencia || ""}</small>
+                <b>${escaparHTML(item.hallazgo?.titulo || "Hallazgo")}</b> · <small>${escaparHTML(item.referencia || "")}</small>
                 ${yaConv ? ` <span class="badge confirmado" style="font-size:11px">✔ Convertido</span>` : ""}
               </div>
               <div class="row">
@@ -2781,7 +2785,7 @@ import {
       procBox.hidden = true;
       const detalleLimpio = extraerMensajeErrorLegible(err?.message || err);
       errBox.innerHTML = `
-        <div><strong>⚠ ${detalleLimpio}</strong></div>
+          <div><strong>⚠ ${escaparHTML(detalleLimpio)}</strong></div>
         <div style="margin-top:6px;font-size:12.5px">La fotografía y los datos ingresados se conservaron. Podés presionar <b>"Reintentar análisis"</b> o continuar manualmente.</div>
       `;
       errBox.hidden = false;

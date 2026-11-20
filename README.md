@@ -53,3 +53,6 @@ Prototipo funcional en evolución. Es una herramienta de soporte a la decisión 
 ## Propiedad intelectual y autoría
 
 © 2026 Fabiana Mosqueda — Todos los derechos reservados. Desarrollo tecnológico propio protegido por Ley 11.723 de Propiedad Intelectual. Prohibida su reproducción, distribución o uso comercial sin autorización expresa de la autora.
+# Seguridad de la interfaz
+
+La interfaz escapa los datos dinámicos antes de insertarlos en HTML y valida este contrato con `tests/innerhtml.test.mjs`. Vercel envía `Content-Security-Policy-Report-Only`: se mantiene en modo de observación porque la aplicación incluye scripts inline, carga el normalizador HEIC desde `esm.sh` y ejecuta MediaPipe/WASM. La política debe revisarse con reportes reales antes de pasar a modo de bloqueo; este encabezado no bloquea actualmente las violaciones.
