@@ -1282,7 +1282,7 @@ $('runPoseDetectionBtn').onclick=async()=>{
   dibujarLandmarks(canvas,summary.landmarks);
   $('poseDetectionStage').hidden=false;
   const visible=summary.landmarks.length;
-   const angulos=estimarAngulosPosturales(summary);
+   const angulos=estimarAngulosPosturales(summary,{ancho:image.naturalWidth,alto:image.naturalHeight});
    const registro={id:evidence.id+'-'+MEDIAPIPE_VERSION,evidenciaId:evidence.id,status:summary.status,landmarks:summary.landmarks,worldLandmarks,puntosNoVisibles:summary.puntosNoVisibles,angulos,visibleCore:summary.visibleCore,modelo:'MediaPipe Pose Landmarker lite',modeloVersion:MEDIAPIPE_VERSION,metodoEstimacion:POSTURE_ESTIMATOR_ID,versionEstimacion:POSTURE_ESTIMATOR_VERSION,detectadoEn:new Date().toISOString()};
    registrarEstimacionPostural(state,registro);
    const message=mensajeEstadoPose(registro);

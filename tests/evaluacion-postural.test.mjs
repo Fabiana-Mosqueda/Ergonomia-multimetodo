@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { estimarAngulosPosturales, registrarEstimacionPostural } from '../app/modules/postureEstimates.js';
+import { estimarAngulosPosturales, registrarEstimacionPostural, POSTURE_ESTIMATOR_VERSION } from '../app/modules/postureEstimates.js';
 import { registrarEvaluacionSinDuplicar } from '../app/modules/evaluaciones.js';
 import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
 import { REQUISITOS_METODO } from '../app/datosRequeridos.js';
@@ -20,6 +20,33 @@ function syntheticDetectedPose() {
   put(19, -0.3, 0.6); put(20, 0.3, 0.6);
   return { status: 'DETECTED', landmarks: values.map((point, index) => ({ ...point, index })) };
 }
+
+function syntheticPoseForDimensions(ancho, alto) {
+  const pixels = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0.1 }));
+  const put = (index, x, y) => { pixels[index] = { x: x / ancho, y: y / alto, visibility: 0.9 }; };
+  put(0, 450, 100); put(11, 400, 200); put(12, 500, 200);
+  put(23, 400, 600); put(24, 500, 600);
+  put(13, 300, 250); put(14, 600, 250);
+  put(15, 300, 450); put(16, 600, 450);
+  put(19, 320, 500); put(20, 580, 500);
+  return { status: 'DETECTED', landmarks: pixels.map((point, index) => ({ ...point, index })) };
+}
+
+test('estima la misma geometría 2D en imágenes 1:1, 4:3, 3:4 y 16:9', () => {
+  assert.equal(POSTURE_ESTIMATOR_VERSION, '1.1');
+  const dimensions = [[1000, 1000], [1200, 900], [900, 1200], [1600, 900]];
+  const estimatesByImage = dimensions.map(([ancho, alto]) =>
+    estimarAngulosPosturales(syntheticPoseForDimensions(ancho, alto), { ancho, alto }));
+  const baseline = new Map(estimatesByImage[0].map(item => [item.key, item.valor]));
+  for (const estimates of estimatesByImage.slice(1)) {
+    assert.deepEqual(estimates.map(item => item.key), [...baseline.keys()]);
+    for (const item of estimates) {
+      assert.ok(Math.abs(item.valor - baseline.get(item.key)) <= 0.1,
+        `${item.key}: ${item.valor}° difiere de ${baseline.get(item.key)}°`);
+      assert.equal(item.versionMetodo, '1.1');
+    }
+  }
+});
 
 test('estima geometría 2D solo con referencias visibles y conserva método/unidad/visibilidad', () => {
   const estimates = estimarAngulosPosturales(syntheticDetectedPose());
@@ -54,6 +81,25 @@ test('repetir una detección para la misma evidencia y versión actualiza su pro
   assert.equal(state.estimacionesPosturales.length, 1);
   assert.equal(state.estimacionesPosturales[0].angulos[0].valor, 11);
   assert.deepEqual(state.datos, [{ id: 'dato-profesional', confirmado: true, valor: 12 }]);
+});
+
+test('la estimación 1.1 se agrega sin sobrescribir registros históricos 1.0 y solo reemplaza su propia versión', () => {
+  const historical = {
+    id: 'ev-1-v1', evidenciaId: 'ev-1', modeloVersion: 'v1', versionEstimacion: '1.0',
+    angulos: [{ key: 'rula.tronco.angulo', valor: 18, versionMetodo: '1.0', estadoRevision: 'CONFIRMADA' }]
+  };
+  const historicalSnapshot = structuredClone(historical);
+  const state = { estimacionesPosturales: [historical] };
+  const firstV11 = { id: 'ev-1-v1.1', evidenciaId: 'ev-1', modeloVersion: 'v1', versionEstimacion: '1.1', angulos: [{ key: 'rula.tronco.angulo', valor: 30, versionMetodo: '1.1' }] };
+  assert.equal(registrarEstimacionPostural(state, firstV11).insertada, true);
+  assert.equal(state.estimacionesPosturales.length, 2);
+  assert.deepEqual(state.estimacionesPosturales[0], historicalSnapshot);
+
+  const repeatedV11 = { ...firstV11, angulos: [{ key: 'rula.tronco.angulo', valor: 31, versionMetodo: '1.1' }] };
+  assert.equal(registrarEstimacionPostural(state, repeatedV11).insertada, false);
+  assert.equal(state.estimacionesPosturales.length, 2);
+  assert.equal(state.estimacionesPosturales[1].angulos[0].valor, 31);
+  assert.deepEqual(state.estimacionesPosturales[0], historicalSnapshot);
 });
 
 test('cada ejecución conserva un evento nuevo aunque entrada y puntuación sean idénticas', () => {

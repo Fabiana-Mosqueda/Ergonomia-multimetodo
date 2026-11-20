@@ -4,7 +4,7 @@
  * biomechanical measurements and are never confirmed or scored here.
  */
 export const POSTURE_ESTIMATOR_ID = 'MEDIAPIPE_POSE_2D_GEOMETRY';
-export const POSTURE_ESTIMATOR_VERSION = '1.0';
+export const POSTURE_ESTIMATOR_VERSION = '1.1';
 
 const REQUIRED_POINTS = Object.freeze({
   trunk: [11, 12, 23, 24],
@@ -66,9 +66,17 @@ function estimate(points, indices, calculate, label, key, interpretation, refere
   };
 }
 
-export function estimarAngulosPosturales(deteccion) {
+export function estimarAngulosPosturales(deteccion, dimensiones = {}) {
   if (deteccion?.status !== 'DETECTED') return [];
-  const points = pointMap(deteccion.landmarks);
+  const ancho = Number(dimensiones?.ancho);
+  const alto = Number(dimensiones?.alto);
+  const escalaX = Number.isFinite(ancho) && ancho > 0 ? ancho : 1;
+  const escalaY = Number.isFinite(alto) && alto > 0 ? alto : 1;
+  const points = new Map([...pointMap(deteccion.landmarks)].map(([index, point]) => [index, {
+    ...point,
+    x: point.x * escalaX,
+    y: point.y * escalaY,
+  }]));
   const get = index => points.get(index);
   const shoulderMid = get(11) && get(12) ? midpoint(get(11), get(12)) : null;
   const hipMid = get(23) && get(24) ? midpoint(get(23), get(24)) : null;
@@ -134,8 +142,11 @@ export function registrarEstimacionPostural(state, registro) {
     throw new TypeError('La estimación postural requiere estado y evidencia asociados.');
   }
   if (!Array.isArray(state.estimacionesPosturales)) state.estimacionesPosturales = [];
+  registro.versionEstimacion ??= POSTURE_ESTIMATOR_VERSION;
   const index = state.estimacionesPosturales.findIndex(item =>
-    item.evidenciaId === registro.evidenciaId && item.modeloVersion === registro.modeloVersion);
+    item.evidenciaId === registro.evidenciaId &&
+    item.modeloVersion === registro.modeloVersion &&
+    (item.versionEstimacion ?? '1.0') === registro.versionEstimacion);
   const anterior = index < 0 ? null : state.estimacionesPosturales[index];
   if (Array.isArray(registro.angulos)) {
     registro.angulos = registro.angulos.map(estimate => {
