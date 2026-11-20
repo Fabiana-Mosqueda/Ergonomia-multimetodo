@@ -47,6 +47,30 @@ test('el informe preliminar y las colecciones de texto IA neutralizan un payload
   assert.ok(box.innerHTML.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.doesNotMatch(box.innerHTML, /<img src=x onerror=/);
 
+  async function renderizarColeccion(selector, estado) {
+    const marker = `$('${selector}').innerHTML=`;
+    const assignmentStart = source.indexOf(marker);
+    const assignmentEnd = source.indexOf('\n', assignmentStart);
+    assert.ok(assignmentStart >= 0 && assignmentEnd > assignmentStart, `asignación ${selector} identificada`);
+    const output = { innerHTML: '' };
+    const badgeStart = source.indexOf('function badge(');
+    const badgeEnd = source.indexOf('\nfunction renderInformePreliminar', badgeStart);
+    const badge = vm.runInNewContext(`(${source.slice(badgeStart, badgeEnd)})`, { escaparHTML: escaper });
+    vm.runInNewContext(source.slice(assignmentStart, assignmentEnd), {
+      state: estado, $: id => id === selector ? output : null, badge, escaparHTML: escaper, String, Array
+    });
+    return output.innerHTML;
+  }
+  for (const [selector, state] of [
+    ['manifList', { manifestaciones: [{ text: payload, contexto: payload }] }],
+    ['dudaList', { dudas: [{ text: payload, evidencia: payload }] }],
+    ['segList', { seguridad: [{ estado: 'PENDIENTE', descripcion: payload }] }]
+  ]) {
+    const html = await renderizarColeccion(selector, state);
+    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), selector);
+    assert.doesNotMatch(html, /<img src=x onerror=/, selector);
+  }
+
   const lafStart = source.indexOf('function renderizarResultadosPreliminares() {');
   const lafEnd = source.indexOf('\n  function renderizarHistorialPreliminar()', lafStart);
   const container = { innerHTML: '', querySelectorAll: () => [] };
@@ -58,4 +82,19 @@ test('el informe preliminar y las colecciones de texto IA neutralizan un payload
   laf();
   assert.ok(container.innerHTML.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.doesNotMatch(container.innerHTML, /<img src=x onerror=/);
+
+  const historyStart = source.indexOf('function renderizarHistorialPreliminar() {');
+  const nextFunction = source.indexOf('\n  function ', historyStart + 10);
+  const nextAsyncFunction = source.indexOf('\n  async function ', historyStart + 10);
+  const historyEnd = [nextFunction, nextAsyncFunction].filter(position => position >= 0).sort((a, b) => a - b)[0];
+  assert.ok(historyStart >= 0 && historyEnd > historyStart, 'renderizador de historial LAF identificado');
+  const historyBox = { innerHTML: '', querySelectorAll: () => [] };
+  const history = vm.runInNewContext(`(${source.slice(historyStart, historyEnd)})`, {
+    document: { getElementById: id => id === 'lafHistorialPreliminarBox' ? historyBox : null },
+    leerGuardadosPreliminares: () => [{ id: 'history-1', referencia: payload, hallazgo: { id: 'history-1', titulo: payload } }],
+    leerRegistroConversiones: () => ({}), escaparHTML: escaper
+  });
+  history();
+  assert.ok(historyBox.innerHTML.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.doesNotMatch(historyBox.innerHTML, /<img src=x onerror=/);
 });
