@@ -201,6 +201,8 @@ test('el manejador real de la interfaz persiste resultados e intentos NIOSH inme
   const html=readFileSync(new URL('../app/index.html',import.meta.url),'utf8');
   const start=html.indexOf("$('calcNioshBtn').onclick=async()=>{");
   const end=html.indexOf("\ndocument.querySelectorAll('.metodo')",start);
+  const conflictStart=html.indexOf('function conflictosPendientesMetodo(metodo,evidenciaId=');
+  const conflictEnd=html.indexOf('\nfunction renderRebaPreview',conflictStart);
   assert.ok(start>=0&&end>start,'manejador NIOSH no encontrado');
   async function run(aplicable){
     const button={};let saves=0;
@@ -218,9 +220,9 @@ test('el manejador real de la interfaz persiste resultados e intentos NIOSH inme
       registrarResultadoNIOSH,escaparHTML:String,render:()=>{},
       guardarBorradorAhora:async()=>{saves++;return true},
       $:id=>id==='calcNioshBtn'?button:id==='nioshResult'?resultElement:null,
-      document:{},
+      document:{},detectarConflictosDatos:()=>[],
     };
-    vm.runInNewContext(html.slice(start,end),context);
+    vm.runInNewContext(html.slice(conflictStart,conflictEnd)+'\n'+html.slice(start,end),context);
     await button.onclick();
     await button.onclick();
     return {state,saves,resultElement};

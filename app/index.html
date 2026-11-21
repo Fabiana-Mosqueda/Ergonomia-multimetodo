@@ -702,6 +702,15 @@ function verificarRequisitosMetodo(metodo){
  const reqs=REQUISITOS_METODO[metodo]||[], mapa=datosMetodo(metodo);
  return reqs.filter(r=>!mapa[r.key]);
 }
+function conflictosPendientesMetodo(metodo,evidenciaId=''){
+ return detectarConflictosDatos(state.datos,metodo,metodo==='RULA'||metodo==='REBA'?{evidenciaId}:null);
+}
+function mostrarBloqueoPorConflictos(metodo,contenedor,evidenciaId=''){
+ const conflictos=conflictosPendientesMetodo(metodo,evidenciaId);
+ if(!conflictos.length)return false;
+ $(contenedor).innerHTML='<div class="item" role="alert"><b>'+escaparHTML(metodo)+' no calculado: hay conflictos que requieren resolución profesional.</b><ul>'+conflictos.map(item=>'<li>'+escaparHTML(item.variable)+': '+item.valores.map(valor=>escaparHTML(String(valor.valor))+' '+escaparHTML(valor.unidad)+' ('+escaparHTML(valor.origen||'origen legacy')+')').join(' frente a ')+'</li>').join('')+'</ul>Confirmá un único valor por variable antes de volver a calcular. No se seleccionó automáticamente el último valor.</div>';
+ return true;
+}
 function renderRebaPreview(){
  const box=$('rebaDerivedPreview'); if(!box)return;
  const mapa=datosMetodo('REBA');
@@ -1971,6 +1980,7 @@ function renderRulaPreview(){
 }
 $('calcRulaBtn').onclick=async()=>{
  try{
+   if(mostrarBloqueoPorConflictos('RULA','rulaResult',$('rulaPostureEvidence')?.value||''))return;
    const falt=verificarRequisitosMetodo('RULA');
     if(falt.length){const total=(REQUISITOS_METODO.RULA||[]).length,confirmados=total-falt.length;$('rulaResult').innerHTML='<div class="item"><b>RULA no calculado:</b> '+confirmados+'/'+total+' datos ya están confirmados; el motor requiere los campos restantes y no se generó una puntuación parcial.<br><b>Faltan:</b><ul>'+falt.map(x=>'<li>'+escaparHTML(x.label)+'</li>').join('')+'</ul>Los datos confirmados se conservaron.</div>';return}
    const seguimiento=vinculosSeguimientoParaNuevaEvaluacion('RULA');
@@ -1992,6 +2002,7 @@ $('calcRulaBtn').onclick=async()=>{
 
 $('calcRebaBtn').onclick=async()=>{
  try{
+   if(mostrarBloqueoPorConflictos('REBA','rebaResult',$('rebaPostureEvidence')?.value||''))return;
    const falt=verificarRequisitosMetodo('REBA');
     if(falt.length){const total=(REQUISITOS_METODO.REBA||[]).length,confirmados=total-falt.length;$('rebaResult').innerHTML='<div class="item"><b>REBA no calculado:</b> '+confirmados+'/'+total+' datos ya están confirmados; el motor requiere los campos restantes y no se generó una puntuación parcial.<br><b>Faltan:</b><ul>'+falt.map(x=>'<li>'+escaparHTML(x.label)+'</li>').join('')+'</ul>Los datos confirmados se conservaron.</div>';return}
    const seguimiento=vinculosSeguimientoParaNuevaEvaluacion('REBA');
@@ -2090,6 +2101,7 @@ $('directCalcNiosh').onclick=async()=>{
 };
 $('calcNioshBtn').onclick=async()=>{
  try{
+  if(mostrarBloqueoPorConflictos('NIOSH','nioshResult'))return;
   const falt=verificarRequisitosMetodo('NIOSH');
   if(falt.length) throw new Error('Faltan datos confirmados: '+falt.map(x=>x.label).join(', '));
   const d=datosMetodo('NIOSH');

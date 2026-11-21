@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { estimarAngulosPosturales, registrarEstimacionPostural, POSTURE_ESTIMATOR_VERSION } from '../app/modules/postureEstimates.js';
 import { registrarEvaluacionSinDuplicar } from '../app/modules/evaluaciones.js';
 import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
-import { REQUISITOS_METODO } from '../app/datosRequeridos.js';
+import { REQUISITOS_METODO, detectarConflictosDatos } from '../app/datosRequeridos.js';
 import { FakeIndexedDB } from './helpers/fake-indexeddb.mjs';
 
 const htmlUrl = new URL('../app/index.html', import.meta.url);
@@ -246,6 +246,62 @@ test('confirmar revisión 2D registra segmentos y precarga datos observacionales
   assert.equal(postureCalls.length,2);
   assert.equal(rendered, 1);
   assert.equal(saved, 1);
+});
+
+test('registrarDatosDirectosConfirmados conserva el origen y no confirma manifestaciones ni supuestos', async () => {
+  const html = await readFile(htmlUrl, 'utf8');
+  const start = html.indexOf('function registrarDatosDirectosConfirmados(metodo,values,evidenciaId,origen=');
+  const end = html.indexOf('\nfunction registrarEdicionClasificacionIA', start);
+  const context = {state:{datos:[]},crypto:{randomUUID:(()=>{let id=0;return()=>`origin-${++id}`})()},Date};
+  vm.runInNewContext(html.slice(start,end),context);
+  context.registrarDatosDirectosConfirmados('RULA',{
+    observada:{valor:4,origen:'MEDICION_INSTRUMENTAL'},
+    relato:{valor:'dolor',origen:'MANIFESTACION_A_VERIFICAR'},
+    neutro:{valor:0,origen:'SUPUESTO_NEUTRO',supuesto:true},
+  },'ev-1','OBSERVACION_CONFIRMADA');
+  assert.deepEqual(context.state.datos.map(item=>[item.origen,item.confirmado,item.supuesto]),[
+    ['MEDICION_INSTRUMENTAL',true,false],
+    ['MANIFESTACION_A_VERIFICAR',false,false],
+    ['SUPUESTO_NEUTRO',false,true],
+  ]);
+  assert.equal(context.state.datos[0].confirmadoPor,'PROFESIONAL');
+  assert.ok(context.state.datos[0].fechaConfirmacion);
+  assert.equal(context.state.datos[1].confirmadoPor,undefined);
+});
+
+test('el cálculo directo informa que falta revisar estimaciones 2D antes de calcular', async () => {
+  const html = await readFile(htmlUrl, 'utf8');
+  const start = html.indexOf('async function calcularMetodoDirecto(metodo){');
+  const end = html.indexOf('\nlet poseResultUI=', start);
+  const elements = new Map([
+    ['directCalcStatus',{textContent:''}],
+    ['directEvidence',{value:'ev-1'}],
+    ['directReview2dAssumptions',{checked:false}],
+  ]);
+  const state={estimacionesPosturales:[{evidenciaId:'ev-1',status:'DETECTED',angulos:[]}]};
+  const context={state,$:id=>elements.get(id),Date};
+  vm.runInNewContext(html.slice(start,end),context);
+  await context.calcularMetodoDirecto('RULA');
+  assert.match(elements.get('directCalcStatus').textContent,/Revisé las estimaciones 2D y los supuestos/);
+  assert.equal(state.resultados,undefined,'el bloqueo ocurre antes de generar y registrar el cálculo');
+});
+
+test('un conflicto de valores bloquea el cálculo y presenta los valores enfrentados', async () => {
+  const html = await readFile(htmlUrl, 'utf8');
+  const start = html.indexOf('function conflictosPendientesMetodo(metodo,evidenciaId=');
+  const end = html.indexOf('\nfunction renderRebaPreview', start);
+  const elements = new Map([['rulaResult',{innerHTML:''}]]);
+  const state={datos:[
+    {metodo:'RULA',variable:'rula.tronco.angulo',valor:15,unidad:'°',origen:'OBSERVACION_CONFIRMADA',confirmado:true},
+    {metodo:'RULA',variable:'rula.tronco.angulo',valor:35,unidad:'°',origen:'MEDICION_INSTRUMENTAL',confirmado:true},
+  ]};
+  const context={state,$:id=>elements.get(id),detectarConflictosDatos,escaparHTML:value=>String(value??'')};
+  vm.runInNewContext(html.slice(start,end),context);
+  assert.equal(context.mostrarBloqueoPorConflictos('RULA','rulaResult'),true);
+  assert.match(elements.get('rulaResult').innerHTML,/RULA no calculado/);
+  assert.match(elements.get('rulaResult').innerHTML,/15 °/);
+  assert.match(elements.get('rulaResult').innerHTML,/35 °/);
+  assert.match(elements.get('rulaResult').innerHTML,/No se seleccionó automáticamente el último valor/);
 });
 
 test('detecciones y resultados forman parte del borrador recuperable', async () => {

@@ -444,9 +444,11 @@ test("Caso N — Conversión desde resultado recién generado y desde historial 
   assert.equal(casoTecnico.observaciones.length, 1);
   assert.equal(casoTecnico.observaciones[0].confirmado, false);
   assert.equal(casoTecnico.observaciones[0].decision, "PENDIENTE");
+  assert.equal(casoTecnico.observaciones[0].estado, "PENDIENTE_VALIDACION");
   assert.equal(casoTecnico.factores.length, 1);
   assert.equal(casoTecnico.factores[0].confirmado, false);
   assert.equal(casoTecnico.factores[0].decision, "PENDIENTE");
+  assert.equal(casoTecnico.factores[0].estado, "PENDIENTE_VALIDACION");
   assert.equal(casoTecnico.datos.length, 0);
   assert.equal(casoTecnico.resultados.length, 0);
 });

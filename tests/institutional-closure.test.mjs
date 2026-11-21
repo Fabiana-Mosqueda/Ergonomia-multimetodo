@@ -30,6 +30,18 @@ test('el formulario institucional sincroniza los campos y ofrece importación JS
  assert.match(indexHTML,/await guardarBorradorAhora\(\)/);
 });
 
+test('RULA tiene factor E relacionado y REBA usa un marcador de acoplamiento independiente de NIOSH',async()=>{
+ const {PROTOCOLO_886}=await import('../app/modules/protocolo886.js');
+ const {CATALOGO_METODOS}=await import('../app/motorAplicabilidad.js');
+ assert.deepEqual(PROTOCOLO_886.find(item=>item.codigo==='E').metodosRelacionados,['RULA']);
+ assert.ok(CATALOGO_METODOS.find(item=>item.id==='REBA').requiere.includes('reba_acoplamiento'));
+ assert.ok(CATALOGO_METODOS.find(item=>item.id==='NIOSH').requiere.includes('acoplamiento'));
+ assert.notEqual(CATALOGO_METODOS.find(item=>item.id==='REBA').requiere.find(key=>key.includes('acoplamiento')),CATALOGO_METODOS.find(item=>item.id==='NIOSH').requiere.find(key=>key.includes('acoplamiento')));
+ const render = indexHTML.slice(indexHTML.indexOf('function renderAplicabilidad(){'),indexHTML.indexOf('\nfunction mostrarPropuestasRelacionadasPendientes('));
+ assert.match(render,/d\.confirmado===true/);
+ assert.doesNotMatch(render,/confirmado!==false/);
+});
+
 test('importar un JSON redondea el modelo sin perder el historial longitudinal',()=>{
  const demo=crearCasoDemoInstitucional({fecha:'2026-11-13T12:00:00.000Z'});
  const parsed=JSON.parse(JSON.stringify(demo));

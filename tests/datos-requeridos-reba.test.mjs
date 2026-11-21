@@ -72,5 +72,16 @@ test('excluye manifestaciones y supuestos, y bloquea variables con valores confi
   assert.equal(confirmados['rula.tronco.angulo'],undefined);
   assert.equal(confirmados['rula.cuello.angulo'],undefined);
   assert.equal(confirmados['rula.ua.izq.angulo'],undefined);
+  assert.ok(faltantesMetodo(datos,'RULA').includes('rula.tronco.angulo'));
   assert.equal(marcadoresRULAAplicabilidad(confirmados).postura_tronco,undefined);
+});
+
+test('los marcadores de aplicabilidad RULA son propios y solo se emiten con cada campo confirmado',()=>{
+  const rula=Object.fromEntries(REQUISITOS_METODO.RULA.map(item=>[item.key,{confirmado:true,origen:'OBSERVACION_CONFIRMADA'}]));
+  const markers=marcadoresRULAAplicabilidad(rula);
+  assert.equal(markers.postura_cuello,true);
+  assert.equal(markers.postura_tronco,true);
+  assert.equal(markers.reba_acoplamiento,undefined);
+  rula['rula.tronco.angulo'].confirmado=1;
+  assert.equal(marcadoresRULAAplicabilidad(rula).postura_tronco,undefined);
 });

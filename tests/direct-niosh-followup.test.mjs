@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import {calcularNIOSH} from '../app/modules/niosh.js';
 import {crearSnapshot as snapshotNIOSH} from '../app/modules/niosh.js';
-import {crearEntradaNIOSHDirecta,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vinculoSeguimientoParaEvaluacion,vincularEvaluacionExistente} from '../app/directMethodEvaluation.js';
+import {crearEntradaNIOSHDirecta,normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,confirmarPropuestasRelacionadas,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vinculoSeguimientoParaEvaluacion,vincularEvaluacionExistente} from '../app/directMethodEvaluation.js';
 import {registrarResultadoNIOSH} from '../app/nioshResultados.js';
 import {registrarEvaluacion,idEvaluacion,compararSnapshotsEvaluacion} from '../app/modules/evaluaciones.js';
 import {crearAccionCorrectiva,ESTADOS_ACCION} from '../app/accionCorrectiva.js';
@@ -21,9 +21,11 @@ test('Calcular NIOSH registra la evaluación en seguimiento y permite vincular u
  const set=(id,value)=>{elements.get(id).value=value};
  set('directNioshRate','0.2|Corta (≤1h)');set('directNioshLoad','8');set('directNioshH','25');set('directNioshVD','75,40');set('directNioshA','0');set('directNioshCoupling','Bueno');
  set('correctiveActionDescription','Ajustar altura de toma');set('correctiveActionState','PLANIFICADA');
+ const proposalBox={innerHTML:'',onConfirm:null,querySelector(){return {addEventListener:(event,handler)=>{this.onConfirm=handler}}}};
+ elements.set('directRelatedProposals',proposalBox);
  const state={id:'caso-test',caso:'Caso de prueba',tarea:'Levantamiento',evidencias:[],datos:[],factores:[{id:'factor-a',codigo:'A',estado:'PROPUESTA IA'}],observaciones:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[]};
  const document={querySelector:()=>({checked:false}),querySelectorAll:()=>[]};
- const context={state,document,crypto:webcrypto,$:id=>elements.get(id),alert:message=>{throw new Error(message)},guardarBorradorAhora:async()=>true,estadoPersistencia(){},calcularNIOSH,crearEntradaNIOSHDirecta,normalizarSnapshotEvaluacionDirecta,snapshotNIOSH,registrarResultadoNIOSH,registrarEvaluacion,idEvaluacion,compararSnapshotsEvaluacion,crearAccionCorrectiva,ESTADOS_ACCION,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vinculoSeguimientoParaEvaluacion,vincularEvaluacionExistente,escaparHTML:value=>String(value??''),normalizarDato:item=>item.variable,adaptarDatosNIOSHParaAplicabilidad:({datos})=>({datos,condiciones:{}}),datosMetodo:()=>({}),marcadoresREBAAplicabilidad:()=>({}),evaluarAplicabilidad:()=>[{metodo:'NIOSH',nombre:'NIOSH',estado:'POTENCIAL_PENDIENTE',motivo:'Faltan datos',datosFaltantes:['niosh.H']}],CATALOGO_NORMATIVO:[],
+ const context={state,document,crypto:webcrypto,$:id=>elements.get(id),alert:message=>{throw new Error(message)},guardarBorradorAhora:async()=>true,estadoPersistencia(){},calcularNIOSH,crearEntradaNIOSHDirecta,normalizarSnapshotEvaluacionDirecta,snapshotNIOSH,registrarResultadoNIOSH,registrarEvaluacion,idEvaluacion,compararSnapshotsEvaluacion,crearAccionCorrectiva,ESTADOS_ACCION,categoriaRiesgoNIOSH,formatearNIOSH,confirmarPropuestasDelMetodo,confirmarPropuestasRelacionadas,etiquetaRiesgoEvaluacion,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo,vinculoSeguimientoParaEvaluacion,vincularEvaluacionExistente,escaparHTML:value=>String(value??''),normalizarDato:item=>item.variable,adaptarDatosNIOSHParaAplicabilidad:({datos})=>({datos,condiciones:{}}),datosMetodo:()=>({}),marcadoresREBAAplicabilidad:()=>({}),evaluarAplicabilidad:()=>[{metodo:'NIOSH',nombre:'NIOSH',estado:'POTENCIAL_PENDIENTE',motivo:'Faltan datos',datosFaltantes:['niosh.H']}],CATALOGO_NORMATIVO:[],
   $longitudinal:elements.get('longitudinalBaseSelect'),detectarConflictosDatos:()=>[],marcadoresRULAAplicabilidad:()=>({})};
  context.$=id=>elements.get(id);
  const followup=between('function etiquetaEvaluacion(evaluacion,index){','\nfunction vinculosSeguimientoParaNuevaEvaluacion(');
@@ -42,6 +44,12 @@ test('Calcular NIOSH registra la evaluación en seguimiento y permite vincular u
  assert.doesNotMatch(elements.get('directCalcStatus').textContent,/Cannot read properties of undefined|No se pudo calcular/);
  assert.equal(state.resultados.length,1);
  assert.equal(state.factores[0].estado,'PROPUESTA IA');
+ assert.match(proposalBox.innerHTML,/Confirmar propuestas relacionadas/);
+ assert.match(proposalBox.innerHTML,/factor/);
+ assert.equal(typeof proposalBox.onConfirm,'function');
+ await proposalBox.onConfirm();
+ assert.equal(state.factores[0].estado,'CONFIRMADO POR PROFESIONAL');
+ assert.ok(state.factores[0].fechaConfirmacion);
  assert.ok(state.datos.some(item=>item.variable==='niosh.H'&&item.confirmado===true));
  assert.match(elements.get('applicabilityList').innerHTML,/evaluado/);
  assert.doesNotMatch(elements.get('applicabilityList').innerHTML,/POTENCIAL_PENDIENTE|Datos faltantes/);
