@@ -149,6 +149,26 @@ test('importa registros legacy con advertencias y degrada manifestaciones y supu
   assert.equal(warnings.length, 2);
 });
 
+test('migra JSON legacy a schema actual, marca reglas legacy y conserva referencias rotas con advertencia', () => {
+  const legacy=sourceCase();
+  legacy.schemaVersion=undefined;
+  legacy.datos=[{id:'d1',origen:'OBSERVACION_CONFIRMADA',confirmado:true,valor:12}];
+  legacy.resultados=[{id:'eval-old',metodo:{id:'RULA'},resultado:{valorPrincipal:4},metadata:{posturaId:'post-ausente',evidenciaIds:['ev-ausente']}}];
+  legacy.intentosNIOSH=[{id:'attempt-old',metodo:{id:'NIOSH_LEVANTAMIENTO'},resultado:{aplicable:false}}];
+  const warnings=[];
+  const restored=normalizarCasoJSON(legacy,{idFactory:()=> 'imported-id',onWarnings:items=>warnings.push(...items)});
+  assert.equal(restored.schemaVersion,'1.0');
+  assert.equal(restored.migratedFromSchemaVersion,'legacy');
+  assert.equal(restored.resultados[0].reglasVersion,'legacy');
+  assert.equal(restored.intentosNIOSH[0].reglasVersion,'legacy');
+  assert.equal(restored.datos[0].confirmadoPor,'LEGACY');
+  assert.equal(restored.datos[0].fechaConfirmacion,null);
+  assert.equal(restored.datos[0].supuesto,false);
+  assert.equal(restored.resultados[0].resultado.valorPrincipal,4);
+  assert.ok(warnings.some(item=>item.includes('postura')));
+  assert.ok(warnings.some(item=>item.includes('evidencia')));
+});
+
 test('la interfaz ofrece importación local y persiste el borrador sin llamar al proveedor', async () => {
   const html = await readFile(new URL('../app/index.html', import.meta.url), 'utf8');
   const importer = await readFile(new URL('../app/modules/caseImport.js', import.meta.url), 'utf8');

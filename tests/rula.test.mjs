@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calcularRULA} from '../app/modules/rula.js';
 import {REQUISITOS_RULA_OBSERVACION,transformarEntradaObservacionalRULA} from '../app/rulaDatos.js';
+import {FEATURE_FLAGS} from '../app/modules/featureFlags.js';
 
 // Referencia independiente: matriz C de RULA Smart Form(6).xls,
 // planilla académica facilitada por una profesora de la UTN.
@@ -196,6 +197,22 @@ test('fronteras interiores no solapadas: brazo en flexión, muñeca, cuello y tr
   for (const [angulo, esperado] of [[0, 1], [10, 2], [19.9, 2], [20.1, 3], [59.9, 3], [60.1, 4]]) {
     assert.equal(puntajesObservados({'rula.tronco.angulo': angulo}).unico.trunk, esperado, `Tronco ${angulo}°`);
   }
+});
+
+test('los cortes exactos RULA conservan el comportamiento actual documentado', () => {
+  // Límites ambiguos: se documenta el resultado del código actual, sin reinterpretar el método.
+  for (const [angulo, esperado] of [[20,1],[45,3],[90,3]]) assert.equal(puntajesObservados({'rula.ua.izq.angulo':angulo}).izq.ua,esperado);
+  assert.equal(puntajesObservados({'rula.muneca.izq.angulo':15}).izq.w,2);
+  assert.equal(puntajesObservados({'rula.cuello.angulo':10}).unico.neck,1);
+  assert.equal(puntajesObservados({'rula.cuello.angulo':20}).unico.neck,2);
+  assert.equal(puntajesObservados({'rula.tronco.angulo':20}).unico.trunk,2);
+  assert.equal(puntajesObservados({'rula.tronco.angulo':60}).unico.trunk,3);
+  // EXTENSION conserva el valor base que ya asignaba la implementación.
+  assert.equal(puntajesObservados({'rula.tronco.sentido':'EXTENSION'}).unico.trunk,1);
+});
+
+test('la auditoría PDF de tablas RULA queda deshabilitada mientras falta autorización de fuente',()=>{
+  assert.equal(FEATURE_FLAGS.RULA_TABLES_PDF_AUDIT,false);
 });
 
 test('ajustes de postura, uso muscular, fuerza y piernas se asignan a sus grupos', () => {

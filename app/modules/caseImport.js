@@ -1,3 +1,5 @@
+import { CASE_SCHEMA_VERSION, validarTrazabilidadLongitudinal } from './evaluaciones.js';
+
 const ARRAY_FIELDS = Object.freeze([
   'evidencias', 'observaciones', 'manifestaciones', 'dudas', 'factores', 'seguridad',
   'datos', 'posturasConfirmadas', 'estimacionesPosturales', 'resultados', 'intentosNIOSH',
@@ -23,6 +25,33 @@ function advertirYDegradarDatos(datos) {
   return { datos: normalizados, warnings };
 }
 
+function migrarTrazabilidad(state) {
+  const warnings = [];
+  const legacy = state.schemaVersion == null || state.schemaVersion === 'legacy' || state.migratedFromSchemaVersion === 'legacy';
+  if (legacy) {
+    state.migratedFromSchemaVersion = 'legacy';
+    state.schemaVersion = CASE_SCHEMA_VERSION;
+  }
+  state.datos = (state.datos || []).map(dato => ({
+    ...dato,
+    ...(dato?.confirmado === true && !dato.confirmadoPor ? { confirmadoPor: 'LEGACY' } : {}),
+    ...(dato?.fechaConfirmacion === undefined ? { fechaConfirmacion: null } : {}),
+    supuesto: dato?.supuesto === true || dato?.origen === 'SUPUESTO_NEUTRO',
+  }));
+  for (const result of [...(state.resultados || []), ...(state.intentosNIOSH || [])]) {
+    if (result && !result.reglasVersion) result.reglasVersion = 'legacy';
+  }
+  if (legacy) {
+    try {
+      const trace = validarTrazabilidadLongitudinal({}, state, { allowLegacyImport: true });
+      warnings.push(...trace.warnings);
+    } catch (error) {
+      warnings.push(`El caso legacy requiere revisar su trazabilidad: ${error.message}`);
+    }
+  }
+  return warnings;
+}
+
 /** Restores a data-only JSON export without requiring image files or a ZIP package. */
 export function normalizarCasoJSON(snapshot,{idFactory=()=>crypto.randomUUID(),onWarnings=()=>{}}={}){
   const source=snapshot?.state&&typeof snapshot.state==='object'&&!Array.isArray(snapshot.state)?snapshot.state:snapshot;
@@ -32,7 +61,8 @@ export function normalizarCasoJSON(snapshot,{idFactory=()=>crypto.randomUUID(),o
   for(const field of JSON_CASE_ARRAY_FIELDS)if(!Array.isArray(state[field]))state[field]=[];
   const revision = advertirYDegradarDatos(state.datos);
   state.datos = revision.datos;
-  onWarnings(revision.warnings);
+  const migrationWarnings = migrarTrazabilidad(state);
+  onWarnings([...revision.warnings, ...migrationWarnings]);
   for(const field of ['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'])if(state[field]===undefined||state[field]===null)state[field]='';
   return state;
 }
@@ -146,11 +176,12 @@ export function prepararImportacionCaso(snapshot, files, emptyState, { idFactory
   state.evidencias = json.evidencias.map(evidence => ({ ...evidence, previewUrl: '' }));
   const revision = advertirYDegradarDatos(state.datos);
   state.datos = revision.datos;
+  const migrationWarnings = migrarTrazabilidad(state);
   return {
     state,
     attachments,
     missingFiles: [],
-    warnings: revision.warnings,
+    warnings: [...revision.warnings, ...migrationWarnings],
     unusedFiles: selectedFiles.filter(file => file.type?.startsWith('image/') && !attachments.some(item => item.file === file)).map(file => file.name)
   };
 }

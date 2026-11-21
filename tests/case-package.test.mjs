@@ -96,6 +96,35 @@ test('ZIP round-trip conserva estado completo, archivos originales/preparados y 
   assert.equal(await decoded.assets.find(item => item.evidenciaId === 'e2').original.text(), 'original-E2-bytes');
 });
 
+test('un ZIP legacy se abre migrando esquema y reglas con advertencias de referencias rotas', async () => {
+  const state=makeState();
+  delete state.schemaVersion;
+  state.resultados=[{id:'eval-legacy',metodo:{id:'RULA'},resultado:{valorPrincipal:4},metadata:{evidenciaId:'ev-missing'}}];
+  const parsed=await leerPaqueteCaso(asFile(await crearPaqueteCaso(state)));
+  assert.equal(parsed.state.schemaVersion,'1.0');
+  assert.equal(parsed.state.migratedFromSchemaVersion,'legacy');
+  assert.equal(parsed.state.resultados[0].reglasVersion,'legacy');
+  assert.ok(parsed.warnings.some(message=>message.includes('ev-missing')));
+  assert.equal(parsed.state.resultados[0].resultado.valorPrincipal,4);
+});
+
+test('la importación y guardado posterior toleran referencias legacy rotas y bloquean referencias nuevas', async () => {
+  const state=makeState();delete state.schemaVersion;
+  state.resultados=[{id:'eval-legacy',metodo:{id:'RULA'},resultado:{valorPrincipal:4},metadata:{evidenciaId:'ev-missing'}}];
+  const parsed=await leerPaqueteCaso(asFile(await crearPaqueteCaso(state)));
+  const store=crearPersistenciaCaso({indexedDB:new FakeIndexedDB(),localStorage:null});
+  const imported=await store.importCase(parsed.state,parsed.assets,parsed.packageId);
+  assert.equal(imported.status,'imported');
+  const reopened=await store.openCase(parsed.state.id);
+  const assets=new Map(reopened.assets.map(asset=>[asset.evidenciaId,asset]));
+  reopened.state.evidencias=reopened.state.evidencias.map(evidence=>({...evidence,archivoOriginal:assets.get(evidence.id)?.original,archivoPreparado:assets.get(evidence.id)?.preparado||assets.get(evidence.id)?.original}));
+  reopened.state.caso='Legacy revisado';
+  await store.saveCase(reopened.state);
+  const broken=structuredClone(reopened.state);
+  broken.resultados.push({id:'eval-new',metodo:{id:'RULA'},evidenciaIds:['ev-new-missing']});
+  await assert.rejects(store.saveCase(broken),/evidencia.*ev-new-missing/);
+});
+
 test('rechaza un ZIP corrupto por CRC antes de producir datos importables', async () => {
   const zip = await crearPaqueteCaso(makeState()), bytes = new Uint8Array(await zip.arrayBuffer());
   const marker = new TextEncoder().encode('original-E1-bytes');

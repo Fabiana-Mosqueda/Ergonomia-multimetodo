@@ -423,7 +423,7 @@ import {crearPaqueteCaso,leerPaqueteCaso,duplicarCasoComoNuevo,remapearIdsEviden
 import {datosREBADeEvidencia,buscarDatoREBA} from './modules/rebaPosturas.js';
 import {generarInformeTecnicoHTML,prepararImagenesInforme} from './informeTecnico.js';
 
-const state={id:crypto.randomUUID(),creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
+const state={id:crypto.randomUUID(),schemaVersion:'1.0',creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
 const estimacionPosePendiente=new Map();
 let paqueteImportacionPendiente=null;
@@ -1626,6 +1626,7 @@ function mostrarVistaPreviaPaquete(parsed){
  if(!parsed.state.evidencias.length){const item=document.createElement('li');item.textContent='El caso no contiene evidencias.';list.append(item)}
  box.append(list);
  const hint=document.createElement('small');hint.textContent='Paquete validado. Todavía no se guardó ni se abrió el caso.';box.append(hint);
+ if(parsed.warnings?.length){const warning=document.createElement('p');warning.setAttribute('role','status');warning.textContent='Advertencias de migración: '+parsed.warnings.join(' ');box.append(warning)}
 }
 async function previsualizarPaqueteSeleccionado(){
  const file=$('casePackageFile').files?.[0],preview=$('casePackagePreview'),button=$('importPackageBtn');
@@ -2126,7 +2127,7 @@ $('calcNioshBtn').onclick=async()=>{
  }catch(e){$('nioshResult').innerHTML='<div class="item">'+escaparHTML(e.message)+'</div>'}
 };
 document.querySelectorAll('.metodo').forEach(x=>x.onchange=render);
-$('exportBtn').onclick=()=>{actualizarCamposCaso();const exportable=JSON.parse(JSON.stringify(state));for(const e of exportable.evidencias||[]){e.previewUrl='';delete e.archivoOriginal;delete e.archivoPreparado;}const b=new Blob([JSON.stringify(exportable,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='caso-ergonomia.json';a.click();URL.revokeObjectURL(a.href)};
+$('exportBtn').onclick=()=>{actualizarCamposCaso();const exportable=JSON.parse(JSON.stringify(state));exportable.schemaVersion=exportable.schemaVersion||'1.0';for(const r of exportable.resultados||[])if(r&&!r.reglasVersion)r.reglasVersion='legacy';for(const r of exportable.intentosNIOSH||[])if(r&&!r.reglasVersion)r.reglasVersion='legacy';for(const e of exportable.evidencias||[]){e.previewUrl='';delete e.archivoOriginal;delete e.archivoPreparado;}const b=new Blob([JSON.stringify(exportable,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='caso-ergonomia.json';a.click();URL.revokeObjectURL(a.href)};
 document.querySelectorAll('.import-json-trigger').forEach(button=>button.onclick=()=>$('caseJsonInput').click());
 $('caseJsonInput').onchange=async()=>{
  const file=$('caseJsonInput').files?.[0],status=$('caseJsonStatus');if(!file)return;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crearAccionCorrectiva, actualizarAccionCorrectiva, validarAccionCorrectiva } from '../app/accionCorrectiva.js';
-import { registrarEvaluacion, compararSnapshotsEvaluacion, validarTrazabilidadLongitudinal } from '../app/modules/evaluaciones.js';
+import { registrarEvaluacion, compararSnapshotsEvaluacion, validarTrazabilidadLongitudinal, collectEvidenceIds, collectPostureIds } from '../app/modules/evaluaciones.js';
 import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
 import { generarInformeTecnicoHTML } from '../app/informeTecnico.js';
 import { vincularEvaluacionExistente } from '../app/directMethodEvaluation.js';
@@ -79,6 +79,44 @@ test('la validación longitudinal rechaza una reevaluación con una referencia r
   const base={id:'c1',evidencias:[{id:'ev1'}],posturasConfirmadas:[{id:'p1',evidenciaId:'ev1'}],resultados:[{id:'eval1',metodo:{id:'REBA'},metadata:{evidenciaId:'ev1',posturaId:'p1'}}],accionesCorrectivas:[]};
   const broken=structuredClone(base);broken.evidencias=[];
   assert.throws(()=>validarTrazabilidadLongitudinal(base,broken),/refiere a la evidencia/);
+});
+
+test('las referencias a evidencia se recogen en primer nivel y anidadas',()=>{
+  assert.deepEqual([...collectEvidenceIds({evidenciaIds:['ev-top'],evidenciasIds:['ev-legacy-top'],entrada:{captura:{evidenceId:'ev-nested'},evidencias:['ev-array']}})].sort(),['ev-array','ev-legacy-top','ev-nested','ev-top']);
+});
+
+test('las referencias de postura reconocen aliases en español e inglés',()=>{
+  assert.deepEqual([...collectPostureIds({posturaId:'p1',posturaIds:['p2'],nested:{postureId:'p3',postureIds:['p4']}})].sort(),['p1','p2','p3','p4']);
+});
+
+test('una referencia ya rota en un snapshot previo se advierte y no bloquea',()=>{
+  const previous={id:'legacy',schemaVersion:'1.0',evidencias:[],posturasConfirmadas:[],resultados:[{id:'eval-legacy',metodo:{id:'REBA'},metadata:{evidenciaId:'ev-missing'}}],accionesCorrectivas:[]};
+  const result=validarTrazabilidadLongitudinal(previous,structuredClone(previous));
+  assert.equal(result.valid,true);
+  assert.match(result.warnings[0],/Referencia legacy rota.*ev-missing/);
+});
+
+test('una referencia rota agregada a un snapshot existente se bloquea',()=>{
+  const previous={id:'c-new',schemaVersion:'1.0',evidencias:[],posturasConfirmadas:[],resultados:[{id:'eval-1',metodo:{id:'REBA'},metadata:{}}],accionesCorrectivas:[]};
+  const next=structuredClone(previous);next.resultados.push({id:'eval-2',metodo:{id:'REBA'},metadata:{evidenciaIds:['ev-added']}});
+  assert.throws(()=>validarTrazabilidadLongitudinal(previous,next),/refiere a la evidencia.*ev-added/);
+});
+
+test('la validación bloquea aliases de evidencia y postura en el nivel superior del snapshot',()=>{
+  const previous={id:'c-top-level',schemaVersion:'1.0',evidencias:[],posturasConfirmadas:[],resultados:[],accionesCorrectivas:[]};
+  const withEvidence={...structuredClone(previous),resultados:[{id:'eval-1',metodo:{id:'REBA'},evidenciaIds:['ev-new']}]};
+  assert.throws(()=>validarTrazabilidadLongitudinal(previous,withEvidence),/evidencia.*ev-new/);
+  const withPosture={...structuredClone(previous),resultados:[{id:'eval-1',metodo:{id:'REBA'},posturaIds:['post-new']}]};
+  assert.throws(()=>validarTrazabilidadLongitudinal(previous,withPosture),/postura.*post-new/);
+});
+
+test('registrar una nueva ejecución etiqueta la regla y conserva el snapshot anterior',()=>{
+  const state={id:'versioned',resultados:[{id:'historico',metodo:{id:'REBA',version:'legacy'},resultado:{valorPrincipal:8}}]};
+  const previous=structuredClone(state.resultados[0]);
+  const registered=registrarEvaluacion(state,{...snapshot(4),metodo:{id:'REBA',nombre:'REBA',version:'6'}},{},{idFactory:()=> 'new-eval',now:()=> '2026-11-20T12:00:00Z'}).evaluacion;
+  assert.equal(state.schemaVersion,'1.0');
+  assert.equal(registered.reglasVersion,'6');
+  assert.deepEqual(state.resultados[0],previous);
 });
 
 test('flujo inicial, acción correctiva, reevaluación e informe conserva snapshots y vínculos',async()=>{

@@ -117,7 +117,6 @@ export function crearPersistenciaCaso({indexedDB:factory=globalThis.indexedDB,lo
     });
   }
   async function writeRecord(store,record,assets=[],{allowHistoryReset=false}={}){
-    if(record.state&&!allowHistoryReset)validarTrazabilidadLongitudinal({},record.state);
     const db=await open();
     return new Promise((resolve,reject)=>{
       let tx,validationError=null;
@@ -129,8 +128,11 @@ export function crearPersistenciaCaso({indexedDB:factory=globalThis.indexedDB,lo
       current.onerror=()=>abort(current.error||new Error('No se pudo comprobar el historial guardado.'));
       current.onsuccess=()=>{
         const previous=current.result;
-        if(!allowHistoryReset&&previous?.state?.id&&previous.state.id===record.state?.id){
-          try{validarTrazabilidadLongitudinal(previous.state,record.state)}catch(error){abort(error);return}
+        if(!allowHistoryReset&&record.state){
+          try{
+            if(previous?.state?.id&&previous.state.id===record.state.id)validarTrazabilidadLongitudinal(previous.state,record.state);
+            else validarTrazabilidadLongitudinal({},record.state,{allowLegacyImport:record.state.migratedFromSchemaVersion==='legacy'});
+          }catch(error){abort(error);return}
         }
         try{
           target.put(record);
@@ -228,10 +230,10 @@ export function crearPersistenciaCaso({indexedDB:factory=globalThis.indexedDB,lo
       const finish=()=>{
         if(receipt===undefined||existing===undefined||allMedia===undefined||drafts===undefined)return;
         if(receipt){set({status:'duplicate',id:receipt.caseId,importedAt:receipt.importedAt});return}
-        try{validarTrazabilidadLongitudinal({},record.state)}catch(error){set({status:'conflict',id:record.id,conflictType:'invalid-traceability',reason:error.message});return}
+        try{validarTrazabilidadLongitudinal({},record.state,{allowLegacyImport:record.state.migratedFromSchemaVersion==='legacy'})}catch(error){set({status:'conflict',id:record.id,conflictType:'invalid-traceability',reason:error.message});return}
         if(existing&&mode!=='replace'){set({status:'conflict',id:existing.id,conflictType:'case-id'});return}
         if(existing&&mode==='replace'){
-          try{validarTrazabilidadLongitudinal(existing.state||{},record.state)}
+          try{validarTrazabilidadLongitudinal(existing.state||{},record.state,{allowLegacyImport:record.state.migratedFromSchemaVersion==='legacy'})}
           catch{set({status:'conflict',id:existing.id,conflictType:'history-regression'});return}
         }
         const draft=drafts.find(item=>item.key===DRAFT_KEY&&!item.discarded);

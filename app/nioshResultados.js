@@ -21,6 +21,6 @@ export function registrarResultadoNIOSH(state, snapshot, links={}){
   }
   if(!Array.isArray(state.intentosNIOSH)) state.intentosNIOSH=[];
   const key=fingerprint(snapshot);
-  if(!state.intentosNIOSH.some(item=>fingerprint(item)===key))state.intentosNIOSH.push({...snapshot,estadoIntento:"NO_APLICABLE"});
+  if(!state.intentosNIOSH.some(item=>fingerprint(item)===key))state.intentosNIOSH.push({...snapshot,reglasVersion:snapshot?.reglasVersion||snapshot?.metodo?.version||'legacy',estadoIntento:"NO_APLICABLE"});
   return false;
 }

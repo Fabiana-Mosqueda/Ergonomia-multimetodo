@@ -1,3 +1,6 @@
+import { normalizarCasoJSON } from './caseImport.js';
+import { CASE_SCHEMA_VERSION } from './evaluaciones.js';
+
 const FORMAT = 'ergonomia-multimetodo-case-package';
 const FORMAT_VERSION = 1;
 const MAX_ENTRIES = 2000;
@@ -28,6 +31,9 @@ function sha256(bytes) {
 function jsonBytes(value) { return textEncoder.encode(JSON.stringify(value)); }
 function cloneState(state) {
   const copy = JSON.parse(JSON.stringify(state));
+  if (!copy.schemaVersion) { copy.schemaVersion = CASE_SCHEMA_VERSION; copy.migratedFromSchemaVersion = 'legacy'; }
+  for (const result of copy.resultados || []) if (result && !result.reglasVersion) result.reglasVersion = 'legacy';
+  for (const attempt of copy.intentosNIOSH || []) if (attempt && !attempt.reglasVersion) attempt.reglasVersion = 'legacy';
   for (const evidence of copy.evidencias || []) {
     evidence.previewUrl = '';
     delete evidence.archivoOriginal;
@@ -196,7 +202,9 @@ export async function leerPaqueteCaso(file) {
   }
   for (const evidence of state.evidencias) if (hasFileMetadata(evidence) && !assetIds.has(evidence.id)) throw new Error('Falta el archivo original requerido de la evidencia «' + safeName(evidence.archivoNombre, evidence.id) + '».');
   for (const name of entries.keys()) if (!used.has(name)) throw new Error('El ZIP contiene un archivo no declarado en el manifiesto: ' + name + '.');
-  return { state, assets, packageId: manifest.packageId, sourceSchemaVersion: manifest.sourceSchemaVersion, formatVersion: manifest.formatVersion };
+  const warnings = [];
+  const migratedState = normalizarCasoJSON(state, { onWarnings: items => warnings.push(...items) });
+  return { state: migratedState, assets, warnings, packageId: manifest.packageId, sourceSchemaVersion: manifest.sourceSchemaVersion, formatVersion: manifest.formatVersion };
 }
 
 export function remapearIdsEvidencia(imported, { idFactory = () => crypto.randomUUID() } = {}) {
