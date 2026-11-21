@@ -78,5 +78,11 @@ test('el caso demo calcula REBA, RULA y un ciclo real de CLI compuesto a LI simp
  const comparison=compararEtiquetaRiesgo(before,after);
  assert.ok(comparison.delta<0);
  assert.notEqual(etiquetaRiesgoEvaluacion(before),etiquetaRiesgoEvaluacion(after));
- assert.match(comparison.tendencia,/Reducción de CLI\/LI/);
+ assert.match(comparison.tendencia,/Mejora: el CLI\/LI bajó/);
+ assert.equal(demo.evidencias.length,1);
+ assert.match(demo.evidencias[0].mime,/image\/svg\+xml/);
+ assert.match(decodeURIComponent(demo.evidencias[0].dataUrl.split(',')[1]),/NO ES UNA FOTOGRAFÍA/);
+ assert.ok(demo.datos.length>0&&demo.datos.every(item=>item.confirmado&&item.confirmadoPor==='PROFESIONAL'));
+ for(const result of demo.resultados){assert.deepEqual(result.evidenciaIds,[demo.evidencias[0].id]);assert.deepEqual(result.posturaIds,[demo.posturasConfirmadas[0].id]);assert.ok(result.datosConfirmados.length>0)}
+ assert.deepEqual(demo.accionesCorrectivas[0].evidencias,[demo.evidencias[0].id]);
 });

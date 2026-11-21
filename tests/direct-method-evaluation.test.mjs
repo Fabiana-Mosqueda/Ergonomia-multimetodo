@@ -16,8 +16,10 @@ function angulos({izq=45,der=45}={}){
 const contexto={side:'AMBOS',armSense:'FLEXION',legs:'BILATERAL_SIMETRICO',activity:'REPETITIVA',force:'LT2',coupling:'BUENO'};
 
 test('la entrada rápida NIOSH mapea perfiles editables al motor oficial',()=>{
-  const typical=crearEntradaNIOSHDirecta({});
+  assert.throws(()=>crearEntradaNIOSHDirecta({}),/Faltan datos NIOSH obligatorios: load, H, vertical, A, frequency, coupling/);
+  const typical=crearEntradaNIOSHDirecta({load:8,H:25,vertical:'75,40',A:0,frequency:'0.2|Corta (≤1h)',coupling:'Bueno'});
   assert.deepEqual(typical,{H:25,V:75,D:40,A:0,F:.2,load:8,duration:'Corta (≤1h)',coupling:'Bueno',unaMano:false,sentadoArrodillado:false,cargaInestable:false});
+  assert.throws(()=>crearEntradaNIOSHDirecta({load:8,H:25,vertical:'75,40',A:0,frequency:'',coupling:'Bueno'}),/frequency/);
   const task=crearEntradaNIOSHDirecta({load:10,H:40,vertical:'90,55',A:45,frequency:'4|Larga 2-8h',coupling:'Regular'});
   assert.deepEqual([task.load,task.H,task.V,task.D,task.A,task.F,task.duration,task.coupling],[10,40,90,55,45,4,'Larga 2-8h','Regular']);
   assert.equal(calcularNIOSH(task).metodo.id,'NIOSH_LEVANTAMIENTO');
@@ -50,7 +52,8 @@ test('etiqueta puntaje y cambio de riesgo legibles para RULA, REBA y NIOSH',()=>
   const after={metodo:{id:'NIOSH_LEVANTAMIENTO'},resultado:{valorPrincipal:.4,detalle:{LI:.4,RWL:20}}};
   assert.equal(etiquetaPuntajeEvaluacion(before),'LPR 10.00 kg · LI 1.20');
   assert.equal(etiquetaRiesgoEvaluacion(before),'Riesgo moderado — requiere rediseño');
-  assert.match(compararEtiquetaRiesgo(before,after).tendencia,/Reducción de LI: -0.80 · riesgo Riesgo moderado — requiere rediseño → Riesgo bajo\/aceptable/);
+  assert.match(compararEtiquetaRiesgo(before,after).tendencia,/Mejora: el LI bajó 0.80 · riesgo Riesgo moderado — requiere rediseño → Riesgo bajo\/aceptable/);
+  assert.match(compararEtiquetaRiesgo(after,before).tendencia,/Empeoró: el LI subió 0.80/);
   assert.equal(etiquetaPuntajeEvaluacion({metodo:{id:'REBA'},resultado:{valorPrincipal:4}}),'4/15');
   assert.equal(etiquetaPuntajeEvaluacion({metodo:{id:'RULA'},resultado:{valorPrincipal:3}}),'3/7');
 });
@@ -91,6 +94,9 @@ test('la entrada directa RULA transforma ángulos y condiciones en la entrada of
 test('RULA aplica las categorías de fuerza intermitentes o estáticas/repetitivas según la actividad elegida',()=>{
   const direct=crearEntradaRULADirecta(angulos(),{...contexto,force:'2_10',activity:'REPETITIVA'});
   assert.equal(direct.observaciones['rula.fuerza'],'2_10KG_ESTATICA_REPETITIVA');
+  const lt2=crearEntradaRULADirecta(angulos(),{...contexto,force:'LT2',activity:'REPETITIVA'});
+  assert.equal(lt2.observaciones['rula.fuerza'],'<2KG_INTERMITENTE');
+  assert.match(lt2.advertencias[0],/no define <2 kg/);
   const occasional=crearEntradaRULADirecta(angulos(),{...contexto,force:'2_10',activity:'OCASIONAL'});
   assert.equal(occasional.observaciones['rula.fuerza'],'2_10KG_INTERMITENTE');
 });
@@ -100,6 +106,13 @@ test('la entrada directa REBA calcula el peor lado con el motor oficial',()=>{
   assert.equal(direct.lado,'der');
   assert.equal(direct.resultado.valorPrincipal,4);
   assert.equal(direct.candidatos.length,2);
+  const band=calcularREBADirecto(angulos(),{...contexto,force:'2_10'});
+  assert.match(band.advertencias[0],/representa 2–10 kg con 6 kg.*menor a 5 kg.*sobreestimado/);
+  assert.equal(band.entrada.cargaKg,6);
+  const exact=calcularREBADirecto(angulos(),{...contexto,loadKg:'4.2'});
+  assert.equal(exact.entrada.cargaKg,4.2);
+  assert.deepEqual(exact.advertencias,[]);
+  assert.throws(()=>calcularREBADirecto(angulos(),{...contexto,loadKg:'0'}),/mayor que cero/);
 });
 
 test('un cálculo unilateral no exige ángulos del lado opuesto y deja trazada la duplicación técnica',()=>{

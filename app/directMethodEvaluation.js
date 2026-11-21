@@ -72,7 +72,7 @@ export function compararEtiquetaRiesgo(base,posterior){
   const delta=Number.isFinite(scoreBefore)&&Number.isFinite(scoreAfter)?Number((scoreAfter-scoreBefore).toFixed(2)):null;
   const cambio=before!==after?' · riesgo '+before+' → '+after:'';
   const tipoNIOSH=base?.resultado?.detalle?.CLI!==undefined||posterior?.resultado?.detalle?.CLI!==undefined?'CLI/LI':'LI';
-  const tendencia=delta===null?'Variación no disponible':(delta<0?'Reducción':delta>0?'Aumento':'Sin variación')+' de '+(niosh?tipoNIOSH:'puntaje')+': '+(delta>0?'+':'')+delta.toFixed(2)+cambio;
+  const tendencia=delta===null?'Variación no disponible':niosh?(delta<0?'Mejora: el '+tipoNIOSH+' bajó '+Math.abs(delta).toFixed(2):delta>0?'Empeoró: el '+tipoNIOSH+' subió '+delta.toFixed(2):'Sin variación del '+tipoNIOSH+': 0.00')+cambio:(delta<0?'Reducción':delta>0?'Aumento':'Sin variación')+' de puntaje: '+(delta>0?'+':'')+delta.toFixed(2)+cambio;
   return {antes:before,despues:after,delta,tendencia};
 }
 
@@ -105,11 +105,16 @@ export function vinculoSeguimientoParaEvaluacion(state,reevaluacionId,evaluacion
 }
 
 export function crearEntradaNIOSHDirecta(values={}){
-  const [V,D]=String(values.vertical||'75,40').split(',').map(Number);
-  const [F,duration]=String(values.frequency||'0.2|Corta (≤1h)').split('|');
+  const required=['load','H','vertical','A','frequency','coupling'];
+  const missing=required.filter(key=>values[key]===undefined||values[key]===null||String(values[key]).trim()==='');
+  if(missing.length)throw new Error('Faltan datos NIOSH obligatorios: '+missing.join(', ')+'.');
+  const [V,D]=String(values.vertical).split(',').map(Number);
+  const [F,duration]=String(values.frequency).split('|');
+  const numeric=[values.load,values.H,V,D,values.A,F].map(Number);
+  if(numeric.some(value=>!Number.isFinite(value)))throw new Error('Los datos numéricos NIOSH deben ser válidos.');
   return {
-    H:Number(values.H??25),V,D,A:Number(values.A??0),F:Number(F),
-    load:Number(values.load??8),duration,coupling:values.coupling||'Bueno',
+    H:Number(values.H),V,D,A:Number(values.A),F:Number(F),
+    load:Number(values.load),duration,coupling:values.coupling,
     unaMano:false,sentadoArrodillado:false,cargaInestable:false,
   };
 }
@@ -242,11 +247,16 @@ export function crearEntradaRULADirecta(angles,context){
   });
   const observaciones=Object.fromEntries(REQUISITOS_RULA_OBSERVACION.map(req=>[req.key,{valor:values[req.key]}]));
   const transformed=transformarEntradaObservacionalRULA(observaciones);
-  return {entrada:transformed.entradaRULA,observaciones:values,entradaMotor:transformed.entradaRULA,ladosEvaluados:sides,ladoDuplicado:sides.length===1?(sides[0]==='izq'?'der':'izq'):null};
+  const advertencias=context.force==='LT2'&&activity!=='OCASIONAL'?['RULA no define <2 kg para actividad estática o repetitiva; se conserva la categoría <2KG_INTERMITENTE.']:[];
+  return {entrada:transformed.entradaRULA,observaciones:values,entradaMotor:transformed.entradaRULA,ladosEvaluados:sides,ladoDuplicado:sides.length===1?(sides[0]==='izq'?'der':'izq'):null,advertencias};
 }
 
 export function calcularREBADirecto(angles,context){
   validateContext(context);
+  const exactLoad=String(context.loadKg??'').trim()===''?null:Number(context.loadKg);
+  if(exactLoad!==null&&(!Number.isFinite(exactLoad)||exactLoad<=0))throw new Error('El peso exacto REBA debe ser un valor mayor que cero.');
+  const assumeBand=context.force==='2_10'&&exactLoad===null;
+  const advertenciaCarga=assumeBand?'Sin kg exactos, REBA representa 2–10 kg con 6 kg; si la carga real es menor a 5 kg, el puntaje de carga puede quedar sobreestimado.':null;
   const sides=selectedSides(context), candidates=sides.map(side=>{
     const arm=angleFor(angles,poseKey(side,'ua'));
     const entrada={
@@ -255,13 +265,15 @@ export function calcularREBADirecto(angles,context){
       legsApoyo:toRebaLegs(context.legs),legsFlexion:'NINGUNA',
       upperArmAngulo:arm,upperArmSentido:context.armSense,upperArmHombroElevado:false,upperArmAbduccion:false,upperArmApoyo:false,
       lowerArmAngulo:angleFor(angles,poseKey(side,'antebrazo')),wristAngulo:angleFor(angles,poseKey(side,'muneca')),wristDesviacion:'NINGUNA',
-      cargaKg:toRebaForce(context.force),cargaBrusca:false,acoplamiento:context.coupling,
+      cargaKg:exactLoad??toRebaForce(context.force),cargaBrusca:false,acoplamiento:context.coupling,
       actividad:{estatica:context.activity==='ESTATICA',repetitiva:context.activity==='REPETITIVA',cambiosRapidos:false},
     };
     return {lado:side,entrada,resultado:calcularREBA(entrada)};
   });
   candidates.sort((a,b)=>b.resultado.valorPrincipal-a.resultado.valorPrincipal);
-  return {...candidates[0],ladosEvaluados:sides,candidatos:candidates};
+  const winner=candidates[0];
+  if(advertenciaCarga)winner.resultado={...winner.resultado,advertencias:[...(winner.resultado.advertencias||[]),advertenciaCarga]};
+  return {...winner,ladosEvaluados:sides,candidatos:candidates,cargaKgAsumida:assumeBand,advertencias:advertenciaCarga?[advertenciaCarga]:[]};
 }
 
 export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,resultado,{revisadaPorProfesional=false,fechaConfirmacion=null}={}){
@@ -307,7 +319,15 @@ export function crearCasoDemoInstitucional({fecha=new Date().toISOString(),idFac
   const afterTask={H:30,V:75,D:40,A:0,F:.2,load:10,duration:'Moderada (1-2h)',coupling:'Bueno',unaMano:false,sentadoArrodillado:false,cargaInestable:false,nombre:'Levantamiento a un solo nivel'};
   const after=calcularNIOSH(afterTask);
   const actionId=`${prefix}-action-cli`,beforeId=`${prefix}-eval-cli-before`,afterId=`${prefix}-eval-li-after`;
-  const snapshot=(id,method,entrada,resultado,metadata={})=>({id,reglasVersion:method?.version||method?.metodo?.version||'legacy',metodo:method.metodo||method,fecha,entrada,resultado,evidenciasIds:[],evidenciaIds:[],evidenciasSnapshot:[],posturasSnapshot:[],posturaIds:[],datosConfirmados:[],datosCapturados:[],ajustes:[],supuestos:[],angulos:[],metadata:{evidenciaIds:[],ajustes:[],supuestos:[],angulos:[],...metadata}});
+  const evidenceId=`${prefix}-evidence-synthetic`,postureId=`${prefix}-posture-synthetic`;
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420"><rect width="640" height="420" fill="#f1f5f9"/><text x="24" y="36" font-family="sans-serif" font-size="18" fill="#334155">ILUSTRACIÓN SINTÉTICA · NO ES UNA FOTOGRAFÍA</text><circle cx="285" cy="105" r="30" fill="#94a3b8"/><path d="M285 140 L285 250 M285 165 L210 220 L170 285 M285 165 L360 215 L410 270 M285 250 L230 345 M285 250 L345 345" fill="none" stroke="#475569" stroke-width="18" stroke-linecap="round"/><rect x="390" y="255" width="150" height="100" rx="8" fill="#cbd5e1" stroke="#64748b" stroke-width="4"/><text x="415" y="310" font-family="sans-serif" font-size="20" fill="#334155">CAJA DEMO</text></svg>';
+  const dataUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  const evidence={id:evidenceId,descripcion:'Ilustración sintética de postura y caja; material generado para demostración, no representa a una persona real.',tipo:'IMAGEN',fecha,archivoNombre:'ilustracion-sintetica-demo.svg',mime:'image/svg+xml',mimeType:'image/svg+xml',archivoSize:new TextEncoder().encode(svg).length,dataUrl};
+  const posture={id:postureId,evidenciaId:evidenceId,status:'CONFIRMED',estado:'CONFIRMADA',confirmado:true,confirmadoPor:'PROFESIONAL',fechaConfirmacion:fecha,versionMetodo:'1.1',metodo:'ESTIMACION_POSTURAL_2D',origen:'ESCENARIO_SINTETICO_DEMO',nota:'Postura sintética de demostración, confirmada para el escenario ficticio.'};
+  const confirmedData=[{id:`${prefix}-dato-peso`,metodo:'NIOSH',variable:'niosh.peso_carga',nombre:'Peso de caja del escenario sintético',valor:10,unidad:'kg',origen:'OBSERVACION_CONFIRMADA',confirmado:true,confirmadoPor:'PROFESIONAL',fechaConfirmacion:fecha,fecha,evidencias:[evidenceId],posturaId:postureId,supuesto:false},{id:`${prefix}-dato-frecuencia`,metodo:'NIOSH',variable:'niosh.frecuencia',nombre:'Frecuencia de demostración',valor:0.2,unidad:'levantamientos/min',origen:'OBSERVACION_CONFIRMADA',confirmado:true,confirmadoPor:'PROFESIONAL',fechaConfirmacion:fecha,fecha,evidencias:[evidenceId],posturaId:postureId,supuesto:false}];
+  const evidenceSnapshot=[{id:evidenceId,descripcion:evidence.descripcion,archivoNombre:evidence.archivoNombre,mime:evidence.mime,archivoSize:evidence.archivoSize,fecha}];
+  const postureSnapshot=[JSON.parse(JSON.stringify(posture))];
+  const snapshot=(id,method,entrada,resultado,metadata={})=>({id,reglasVersion:method?.version||method?.metodo?.version||'legacy',metodo:method.metodo||method,fecha,entrada,resultado,evidenciasIds:[evidenceId],evidenciaIds:[evidenceId],evidenciasSnapshot:evidenceSnapshot,posturasSnapshot:postureSnapshot,posturaIds:[postureId],datosConfirmados:confirmedData,datosCapturados:[],ajustes:[],supuestos:[],angulos:[],metadata:{evidenciasIds:[evidenceId],evidenciaId:evidenceId,evidenciaIds:[evidenceId],posturasIds:[postureId],posturaId:postureId,posturaIds:[postureId],posturasSnapshot:postureSnapshot,evidenciasSnapshot:evidenceSnapshot,datosConfirmados:confirmedData,ajustes:[],supuestos:[],angulos:[],...metadata}});
   const resultados=[
     snapshot(`${prefix}-eval-rula`,rula.metodo,directRula.entrada,rula,{condicionesDirectas:context}),
     snapshot(`${prefix}-eval-reba`,reba.resultado.metodo,reba.entrada,reba.resultado,{condicionesDirectas:context,ladoPuntuado:reba.lado}),
@@ -315,10 +335,10 @@ export function crearCasoDemoInstitucional({fecha=new Date().toISOString(),idFac
     snapshot(afterId,after.metodo,afterTask,after,{condicionesDirectasNIOSH:afterTask,evaluacionBaseId:beforeId,reevaluacionDeId:beforeId,accionCorrectivaId:actionId}),
   ];
   const catalogA=PROTOCOLO_886.find(item=>item.codigo==='A')||{},catalogF=PROTOCOLO_886.find(item=>item.codigo==='F')||{};
-  const action={id:actionId,descripcion:'Eliminar el apilado en 2.º nivel del carro de picking, acercar la carga a H=30 cm y reorganizar la toma para reducir alcance y giro de tronco.',estado:'IMPLEMENTADA',fechaRegistro:fecha.slice(0,10),fechaImplementacion:fecha.slice(0,10),responsable:'Seguridad e Higiene — Supervisión de Depósito',fechaCompromiso:fecha.slice(0,10),evaluacionBaseId:beforeId,metodoBaseId:'NIOSH_LEVANTAMIENTO',evidencias:[],historial:[]};
+  const action={id:actionId,descripcion:'Eliminar el apilado en 2.º nivel del carro de picking, acercar la carga a H=30 cm y reorganizar la toma para reducir alcance y giro de tronco.',estado:'IMPLEMENTADA',fechaRegistro:fecha.slice(0,10),fechaImplementacion:fecha.slice(0,10),responsable:'Seguridad e Higiene — Supervisión de Depósito',fechaCompromiso:fecha.slice(0,10),evaluacionBaseId:beforeId,metodoBaseId:'NIOSH_LEVANTAMIENTO',evidencias:[evidenceId],historial:[]};
   return {
     id:prefix,schemaVersion:'1.0',creadoEn:fecha,actualizadoEn:fecha,caso:'Logística Andina S.A. — Estiba manual de cajas de insumos en carro de picking',tarea:'Estiba y traslado manual de cajas de insumos en carro de picking',contexto:'Escenario industrial/logístico sintético para demostración y auditoría de campo. Verificar en sitio pesos, frecuencias, alturas, rutas, condiciones del carro y datos de identificación antes de usar como registro profesional.',empresa:'Logística Andina S.A.',cuit:'30-00000000-0 · DEMO',sector:'Depósito y Expedición',trabajador:'Operario/a de picking (identidad ficticia)',profesional:'Profesional Demo — Higiene y Seguridad',matricula:'Matrícula DEMO — no válida',
-    evidencias:[],manifestaciones:[],dudas:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],intentosNIOSH:[],analisisIniciado:true,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[],accionesOcultas:[],comparacionesOcultas:[],
+    evidencias:[evidence],manifestaciones:[],dudas:[],seguridad:[],datos:confirmedData,posturasConfirmadas:[posture],estimacionesPosturales:[],intentosNIOSH:[],analisisIniciado:true,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[],accionesOcultas:[],comparacionesOcultas:[],
     observaciones:[{id:`${prefix}-obs-reach`,descripcion:'Hallazgo simulado: alcance horizontal de 40–45 cm al tomar cajas y giro de tronco; verificar peso y frecuencia reales en el puesto.',texto:'Hallazgo simulado: alcance horizontal de 40–45 cm al tomar cajas y giro de tronco; verificar peso y frecuencia reales en el puesto.',clasificacion:'OBSERVADO',estadoValidacion:'CONFIRMADO',confirmado:true,confirmadoPor:'PROFESIONAL',fecha,metodosRelacionados:['NIOSH','RULA','REBA']},{id:`${prefix}-obs-stack`,descripcion:'La estiba demostrativa incluye un nivel bajo y un segundo nivel alto del carro de picking; verificar alturas y recorrido vertical en campo.',texto:'La estiba demostrativa incluye un nivel bajo y un segundo nivel alto del carro de picking; verificar alturas y recorrido vertical en campo.',clasificacion:'OBSERVADO',estadoValidacion:'CONFIRMADO',confirmado:true,confirmadoPor:'PROFESIONAL',fecha,metodosRelacionados:['NIOSH','RULA','REBA']}],
     factores:[{...catalogA,id:`${prefix}-factor-A`,estado:'CONFIRMADO POR PROFESIONAL',confirmado:true,confirmadoPor:'PROFESIONAL',fecha},{...catalogF,id:`${prefix}-factor-F`,estado:'CONFIRMADO POR PROFESIONAL',confirmado:true,confirmadoPor:'PROFESIONAL',fecha}],resultados,accionesCorrectivas:[action],vinculosSeguimiento:[{reevaluacionId:afterId,evaluacionBaseId:beforeId,accionCorrectivaId:actionId,fecha}],
   };
