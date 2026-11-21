@@ -94,6 +94,10 @@ const LEVELS = {
 };
 
 const bool=v=>v===true || v==="true" || v===1 || v==="1";
+export function nivelAccionREBA(score){
+  if(!Number.isInteger(score)||score<1||score>15)throw new Error('El puntaje REBA debe ser un entero entre 1 y 15.');
+  return score===1?0:score<=3?1:score<=7?2:score<=10?3:4;
+}
 const num=(v,name)=>{
   if(v===null || v===undefined || typeof v==="boolean" || (typeof v==="string" && v.trim()==="")) {
     throw new Error(name+" debe estar determinado.");
@@ -209,10 +213,14 @@ export function calcularREBA(v){
     throw new Error("El cálculo REBA produjo una puntuación final inválida.");
   }
   const info=LEVELS[final];
+  const advertencias=[];
+  if(v.neckSentido==='EXTENSION'&&Number(v.neckAngulo)===0)advertencias.push('La extensión de cuello con ángulo 0° requiere revisión; el motor conserva el cálculo sin excepción.');
+  if(v.trunkSentido==='EXTENSION'&&Number(v.trunkAngulo)===0)advertencias.push('La extensión de tronco con ángulo 0° requiere revisión; el motor conserva el cálculo sin excepción.');
+  const nivelAccion=nivelAccionREBA(final);
 
   return {
     metodo:REBA_META,tipoResultado:"escala_riesgo",valorPrincipal:final,
-    nivelRiesgo:info.nivel,accion:info.accion,
+    nivelRiesgo:info.nivel,nivelAccion,accion:info.accion,advertencias,
     detalle:{
       neck,trunk,legs,upperArm:upper,lowerArm:lower,wrist,
       scoreApost,force,scoreA,scoreBpost,coupling,scoreB,scoreC,activity,final

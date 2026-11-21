@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { calcularREBA, consultarTablaC } from "../app/modules/reba.js";
+import { calcularREBA, consultarTablaC, nivelAccionREBA } from "../app/modules/reba.js";
 
 // Reference matrices transcribed from Hignett & McAtamney (2000):
 // Table 1 p. 204, Table 2 p. 204, Table 3 p. 205 (printed pagination).
@@ -275,4 +275,23 @@ test("TABLE_C inválida no bloquea importación y falla durante cálculo REBA", 
   const invalidModuleUrl = "data:text/javascript;base64," + Buffer.from(invalidSource).toString("base64");
   const invalidModule = await import(invalidModuleUrl);
   assert.throws(() => invalidModule.calcularREBA(entradaBase()), /TABLE_C/);
+});
+
+test('REBA asigna nivel de acción numérico para sus 15 puntajes',()=>{
+  const esperado=[0,1,1,2,2,2,2,3,3,3,4,4,4,4,4];
+  for(let score=1;score<=15;score++)assert.equal(nivelAccionREBA(score),esperado[score-1],`puntaje ${score}`);
+  assert.throws(()=>nivelAccionREBA(0),/entre 1 y 15/);
+});
+
+test('extensión de cuello y tronco a 0° suma advertencias y conserva un resultado REBA',()=>{
+  const result=calcularREBA(entradaBase({neckAngulo:0,neckSentido:'EXTENSION',trunkAngulo:0,trunkSentido:'EXTENSION'}));
+  assert.ok(Number.isInteger(result.valorPrincipal));
+  assert.equal(result.advertencias.length,2);
+  assert.ok(result.advertencias.every(item=>item.includes('0°')));
+});
+
+test('el formulario REBA bloquea extensión de cuello o tronco a 0° antes de calcular',async()=>{
+  const html=await readFile(new URL('../app/index.html',import.meta.url),'utf8');
+  assert.match(html,/e\.neckSentido==='EXTENSION'&&e\.neckAngulo===0/);
+  assert.match(html,/e\.trunkSentido==='EXTENSION'&&e\.trunkAngulo===0/);
 });

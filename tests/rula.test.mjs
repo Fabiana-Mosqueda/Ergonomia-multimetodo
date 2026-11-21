@@ -288,6 +288,25 @@ test('los valores requeridos null y vacíos se rechazan, y las cadenas numérica
   );
 });
 
+test('las entradas RULA rechazan ángulos mayores de 180°',()=>{
+  for(const req of REQUISITOS_RULA_OBSERVACION.filter(item=>item.type==='angle')){
+    assert.throws(()=>transformarEntradaObservacionalRULA(observacionesRULA({[req.key]:180.1})),error=>error.message.includes(req.key)&&/180°/.test(error.message));
+  }
+});
+
+test('extensiones de cuello y tronco a 0° se advierten sin lanzar desde el adaptador o el motor',()=>{
+  const transformed=transformarEntradaObservacionalRULA(observacionesRULA({
+    'rula.cuello.sentido':'EXTENSION','rula.cuello.angulo':0,
+    'rula.tronco.sentido':'EXTENSION','rula.tronco.angulo':0,
+  }));
+  assert.ok(transformed.advertencias.some(item=>item.includes('cuello')&&item.includes('0°')));
+  assert.ok(transformed.advertencias.some(item=>item.includes('tronco')&&item.includes('0°')));
+  assert.ok(transformed.advertencias.some(item=>item.includes('RULA 1993 no define extensión de tronco')));
+  const result=calcularRULA(transformed.entradaRULA,{advertencias:transformed.advertencias});
+  assert.equal(result.advertencias.length,3);
+  assert.equal(transformed.entradaRULA.unico.trunk,1);
+});
+
 test('el cálculo bilateral conserva scores por lado, usa Score D compartido y publica el máximo', () => {
   const entrada = entradaBilateral(1, 8, 3);
   const resultado = calcularRULA(entrada);

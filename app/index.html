@@ -422,6 +422,7 @@ import {diagnosticarArchivosImportacion,combinarArchivosImportacion,normalizarCa
 import {crearPaqueteCaso,leerPaqueteCaso,duplicarCasoComoNuevo,remapearIdsEvidencia} from './modules/casePackage.js';
 import {datosREBADeEvidencia,buscarDatoREBA} from './modules/rebaPosturas.js';
 import {generarInformeTecnicoHTML,prepararImagenesInforme} from './informeTecnico.js';
+import {advertenciasCercaniaCorte} from './modules/cortesAngulares.js';
 
 const state={id:crypto.randomUUID(),schemaVersion:'1.0',creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
@@ -1107,34 +1108,36 @@ async function calcularMetodoDirecto(metodo){
   if(Object.values(context).some(value=>!value))throw new Error('Elegí lado, apoyo de piernas, actividad, carga y agarre antes de calcular.');
   const angles=Object.fromEntries((registro.angulos||[]).map(item=>[item.key,item]));
   const registroUsado={...registro,angulos:estimacionesParaLados(registro,context)};
+  const angulosParaCorte=registroUsado.angulos.map(item=>String(item.key||'').includes('.ua.')?{...item,sentido:context.armSense}:item);
+  const advertenciasCortes=advertenciasCercaniaCorte(angulosParaCorte,metodo);
   let entrada,resultado,metadata;
   if(metodo==='RULA'){
-   const direct=crearEntradaRULADirecta(angles,context);entrada=direct.entrada;resultado=calcularRULA(entrada);
+   const direct=crearEntradaRULADirecta(angles,context);entrada=direct.entrada;resultado=calcularRULA(entrada);resultado={...resultado,advertencias:[...resultado.advertencias,...advertenciasCortes]};
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
    const angleRecords=datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion});
    const datosParaMotor=direct.observaciones;
    const elegidos=new Set(['rula.ua.izq.sentido','rula.ua.der.sentido','rula.piernas','rula.actividad.estatica','rula.actividad.repetitiva','rula.fuerza']);
    const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>{const origen=key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'RULA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
    const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
-   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.']};
+   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.']};
    const check=document.querySelector('.metodo[value="RULA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotRULA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('RULA'));
    registrarDatosDirectosConfirmados('RULA',datosObservacionales,evidenciaId);mostrarPropuestasRelacionadasPendientes('RULA');
   }else{
-   const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado=direct.resultado;
+   const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado={...direct.resultado,advertencias:[...direct.resultado.advertencias,...advertenciasCortes]};
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
    const angleRecords=datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion});
    const elegidos=new Set(['upperArmSentido','legsApoyo','cargaKg','acoplamiento','actividad']);
    const datosObservacionales=Object.fromEntries(Object.entries(entrada).map(([key,valor])=>{const origen=key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'REBA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
    const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
-   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.','La categoría 2–10 kg usa 6 kg como valor representativo del intervalo REBA.']};
+   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.','La categoría 2–10 kg usa 6 kg como valor representativo del intervalo REBA.']};
    const check=document.querySelector('.metodo[value="REBA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotREBA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('REBA'));
    registrarDatosDirectosConfirmados('REBA',datosObservacionales,evidenciaId);mostrarPropuestasRelacionadasPendientes('REBA');
   }
   render();
   seleccionarUltimaEvaluacionComoBase();
-  if(status)status.textContent='Evaluación guardada en el caso. Podés incluirla en el informe técnico descargable.';
+  if(status)status.textContent='Evaluación guardada en el caso. Podés incluirla en el informe técnico descargable.'+(resultado.advertencias?.length?' Advertencias: '+resultado.advertencias.join(' '):'');
   if(!await guardarBorradorAhora()&&status)status.textContent+=' No se confirmó el guardado local; revisá el estado de persistencia.';
  }catch(error){if(status)status.textContent='No se pudo calcular: '+(error.message||String(error));}
 }
@@ -1987,14 +1990,16 @@ $('calcRulaBtn').onclick=async()=>{
    const seguimiento=vinculosSeguimientoParaNuevaEvaluacion('RULA');
    const mapa=datosMetodo('RULA');
    const transformado=transformarEntradaObservacionalRULA(mapa);
-   const x=calcularRULA(transformado.entradaRULA);
+   if(transformado.advertencias.some(texto=>texto.includes('ángulo 0°')))throw new Error(transformado.advertencias.filter(texto=>texto.includes('ángulo 0°')).join(' '));
+   const avisosCortes=advertenciasCercaniaCorte(transformado.entradaObservacional,'RULA');
+   const x=calcularRULA(transformado.entradaRULA,{advertencias:[...transformado.advertencias,...avisosCortes]});
     const fuentes=Object.values(transformado.entradaObservacional||{}),evidenciaIds=[...new Set(fuentes.flatMap(dato=>dato?.evidencias||[]))],posturaIds=[...new Set(fuentes.map(dato=>dato?.posturaId).filter(Boolean))];
     const evidenciasSnapshot=evidenciaIds.map(id=>{const item=state.evidencias.find(evidence=>evidence.id===id);return item?{id:item.id,descripcion:item.descripcion||'',archivoNombre:item.archivoNombre||'',mime:item.mime||'',archivoSize:item.archivoSize??null,fecha:item.fecha||null}:null}).filter(Boolean);
     const posturasSnapshot=posturaIds.map(id=>state.posturasConfirmadas.find(postura=>postura.id===id)).filter(Boolean).map(postura=>JSON.parse(JSON.stringify(postura)));
-    const metadata={caso:state.caso,tarea:state.tarea,datosObservacionales:transformado.entradaObservacional,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,...(evidenciaIds.length===1?{evidenciaId:evidenciaIds[0]}:{}),...(posturaIds.length===1?{posturaId:posturaIds[0]}:{})};
+    const metadata={caso:state.caso,tarea:state.tarea,datosObservacionales:transformado.entradaObservacional,advertenciasMetodo:x.advertencias,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,...(evidenciaIds.length===1?{evidenciaId:evidenciaIds[0]}:{}),...(posturaIds.length===1?{posturaId:posturaIds[0]}:{})};
     const guardado=registrarEvaluacion(state,snapshotRULA(transformado.entradaRULA,x,metadata),seguimiento);
     const desglose=Object.entries(x.detalle).map(([k,v])=>'<li><b>'+escaparHTML(k)+':</b> '+escaparHTML(String(v))+'</li>').join('');
-   $('rulaResult').innerHTML='<div class="result"><b>RULA '+escaparHTML(x.valorPrincipal)+'/7</b> · nivel de acción '+escaparHTML(x.nivelAccion)+'<br>'+escaparHTML(x.interpretacion.title)+' — '+escaparHTML(x.interpretacion.desc)+'<details><summary>Puntuaciones intermedias por lado y grupo</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+' · derivada por el motor a partir de datos confirmados por el profesional.</small></div>';
+   $('rulaResult').innerHTML='<div class="result"><b>RULA '+escaparHTML(x.valorPrincipal)+'/7</b> · nivel de acción '+escaparHTML(x.nivelAccion)+'<br>'+escaparHTML(x.interpretacion.title)+' — '+escaparHTML(x.interpretacion.desc)+(x.advertencias?.length?'<p role="status"><b>Advertencias:</b> '+x.advertencias.map(escaparHTML).join(' ')+'</p>':'')+'<details><summary>Puntuaciones intermedias por lado y grupo</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+' · derivada por el motor a partir de datos confirmados por el profesional.</small></div>';
    render();
    if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();
     if(!await guardarBorradorAhora())$('rulaResult').insertAdjacentHTML('beforeend','<div role="alert">El resultado está en pantalla, pero no se pudo confirmar su guardado automático. Revisá el estado de persistencia antes de cerrar.</div>');
@@ -2036,7 +2041,9 @@ $('calcRebaBtn').onclick=async()=>{
        cambiosRapidos:d['reba.actividad.cambiosRapidos'].valor
      }
    };
-   const x=calcularREBA(e);
+   if((e.neckSentido==='EXTENSION'&&e.neckAngulo===0)||(e.trunkSentido==='EXTENSION'&&e.trunkAngulo===0))throw new Error('La extensión de cuello o tronco con ángulo 0° debe revisarse antes de calcular.');
+   const avisosCortes=advertenciasCercaniaCorte(d,'REBA');
+   const calculo=calcularREBA(e),x={...calculo,advertencias:[...calculo.advertencias,...avisosCortes]};
    const datosUsados=Object.values(d).map(dato=>({id:dato.id,metodo:dato.metodo,variable:dato.variable,valor:dato.valor,unidad:dato.unidad,origen:dato.origen,confirmado:dato.confirmado,confirmadoPor:dato.confirmadoPor,fecha:dato.fecha,evidencias:dato.evidencias||[],posturaId:dato.posturaId||null,medicion:dato.medicion||null}));
     const evidenciaId=$('rebaPostureEvidence')?.value||null;
     const postura=state.posturasConfirmadas.find(item=>item.evidenciaId===evidenciaId);
@@ -2044,10 +2051,10 @@ $('calcRebaBtn').onclick=async()=>{
     const posturaIds=[...new Set([...datosUsados.map(dato=>dato.posturaId).filter(Boolean),...(postura?.id?[postura.id]:[])])];
     const evidenciasSnapshot=evidenciaIds.map(id=>{const item=state.evidencias.find(evidence=>evidence.id===id);return item?{id:item.id,descripcion:item.descripcion||'',archivoNombre:item.archivoNombre||'',mime:item.mime||'',archivoSize:item.archivoSize??null,fecha:item.fecha||null}:null}).filter(Boolean);
     const posturasSnapshot=posturaIds.map(id=>state.posturasConfirmadas.find(item=>item.id===id)).filter(Boolean).map(item=>JSON.parse(JSON.stringify(item)));
-    const metadata={caso:state.caso,tarea:state.tarea,posturaId:postura?.id||null,evidenciaId,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,datosConfirmados:datosUsados};
+    const metadata={caso:state.caso,tarea:state.tarea,posturaId:postura?.id||null,evidenciaId,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,datosConfirmados:datosUsados,advertenciasMetodo:x.advertencias};
     const guardado=registrarEvaluacion(state,snapshotREBA(e,x,metadata),seguimiento);
     const desglose=Object.entries(x.detalle).map(([k,v])=>'<li><b>'+escaparHTML(k)+':</b> '+escaparHTML(String(v))+'</li>').join('');
-   $('rebaResult').innerHTML='<div class="result"><b>REBA '+escaparHTML(x.valorPrincipal)+'/15</b> · '+escaparHTML(x.nivelRiesgo)+' · '+escaparHTML(x.accion)+'<br><small>Postura/evidencia: '+escaparHTML(state.evidencias.find(item=>item.id===evidenciaId)?.descripcion||'datos generales sin evidencia')+'</small>'+
+   $('rebaResult').innerHTML='<div class="result"><b>REBA '+escaparHTML(x.valorPrincipal)+'/15</b> · '+escaparHTML(x.nivelRiesgo)+' · '+escaparHTML(x.accion)+(x.advertencias?.length?'<p role="status"><b>Advertencias:</b> '+x.advertencias.map(escaparHTML).join(' ')+'</p>':'')+'<br><small>Postura/evidencia: '+escaparHTML(state.evidencias.find(item=>item.id===evidenciaId)?.descripcion||'datos generales sin evidencia')+'</small>'+
       '<br><details><summary>Grupos, tablas y ajustes calculados</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+'</small></div>';
    render();
    if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();

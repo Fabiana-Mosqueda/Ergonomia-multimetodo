@@ -55,6 +55,7 @@ function validarValorObservacional(req,dato){
    const numero=typeof valor==='number'?valor:Number(valor.trim());
    if(!Number.isFinite(numero))throw new Error(`Dato RULA inválido ${campo}: debe ser un número finito.`);
    if(numero<0)throw new Error(`Dato RULA inválido ${campo}: no puede ser negativo según el control de entrada de la aplicación.`);
+   if(numero>180)throw new Error(`Dato RULA inválido ${campo}: no puede superar 180°.`);
    return numero;
  }
  if(req.type==='boolean'){
@@ -169,7 +170,11 @@ export function transformarEntradaObservacionalRULA(mapa){
    musc:actividad,
    force:fuerza
  };
+ const advertencias=[];
+ if(get('rula.cuello.sentido')==='EXTENSION'&&get('rula.cuello.angulo')===0)advertencias.push('La extensión de cuello con ángulo 0° requiere revisión; no se interpretó como flexión.');
+ if(get('rula.tronco.sentido')==='EXTENSION'&&get('rula.tronco.angulo')===0)advertencias.push('La extensión de tronco con ángulo 0° requiere revisión; no se interpretó como flexión.');
+ if(get('rula.tronco.sentido')==='EXTENSION')advertencias.push('RULA 1993 no define extensión de tronco; el motor puntúa 1.');
  izq.musc=actividad; izq.force=fuerza;
  der.musc=actividad; der.force=fuerza;
- return {entradaObservacional:JSON.parse(JSON.stringify(mapa)),entradaRULA:{izq,der,unico}};
+ return {entradaObservacional:JSON.parse(JSON.stringify(mapa)),entradaRULA:{izq,der,unico},advertencias};
 }

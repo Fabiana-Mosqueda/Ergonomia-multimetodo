@@ -282,3 +282,11 @@ test('restaura el botón y libera la URL si falla la descarga después de guarda
   assert.equal(h.button.textContent,'Descargar informe técnico del caso');
   assert.equal(h.button.getAttribute('aria-busy'),null);
 });
+
+test('el informe marca estimaciones 2D a menos de cinco grados de cortes ambiguos',()=>{
+  const html=generarInformeTecnicoHTML({caso:'Cortes',evidencias:[],estimacionesPosturales:[],posturasConfirmadas:[],datos:[],observaciones:[],exposiciones:[],factores:[],medidas:[],intentosNIOSH:[],resultados:[{
+    id:'eval-cut',metodo:{id:'RULA',nombre:'RULA'},resultado:{valorPrincipal:4},metadata:{angulos2D:[{key:'rula.ua.izq.angulo',valor:42,unidad:'°',metodo:'MEDIAPIPE_POSE_2D_GEOMETRY',versionMetodo:'1.1'}]}
+  }]});
+  assert.match(html,/corte RULA de 45° \(límite ambiguo\)/);
+  assert.match(html,/Advertencias metodológicas/);
+});

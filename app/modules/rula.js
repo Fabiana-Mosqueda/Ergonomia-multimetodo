@@ -48,12 +48,13 @@ function validate(v){
  }
  if(invalid.length)throw new Error("Entrada RULA inválida: "+invalid.join("; "));
 }
-export function calcularRULA(v){
+export function calcularRULA(v,options={}){
  validate(v);
  const aL=A[key(v.izq.ua,v.izq.la,v.izq.w,v.izq.wt)],aR=A[key(v.der.ua,v.der.la,v.der.w,v.der.wt)];
  const b=B[key(v.unico.neck,v.unico.trunk,v.unico.legs)];
  const cL=aL+v.izq.musc+v.izq.force,cR=aR+v.der.musc+v.der.force,d=b+v.unico.musc+v.unico.force;
  const gL=C[clamp(cL,1,13)-1][clamp(d,1,14)-1],gR=C[clamp(cR,1,13)-1][clamp(d,1,14)-1],final=Math.max(gL,gR),nivelAccion=ACTION[clamp(final,1,7)];
- return {metodo:RULA_META,tipoResultado:"escala_riesgo",valorPrincipal:final,nivelAccion,interpretacion:LEVEL[nivelAccion],detalle:{scoreA_izq:aL,scoreA_der:aR,scoreB:b,scoreC_izq:cL,scoreC_der:cR,scoreD:d,scoreFinal_izq:gL,scoreFinal_der:gR,scoreFinalMax:final,nivelAccion}};
+ const advertencias=Array.isArray(options?.advertencias)?options.advertencias:[];
+ return {metodo:RULA_META,tipoResultado:"escala_riesgo",valorPrincipal:final,nivelAccion,interpretacion:LEVEL[nivelAccion],advertencias:[...advertencias],detalle:{scoreA_izq:aL,scoreA_der:aR,scoreB:b,scoreC_izq:cL,scoreC_der:cR,scoreD:d,scoreFinal_izq:gL,scoreFinal_der:gR,scoreFinalMax:final,nivelAccion}};
 }
 export function crearSnapshot(entrada,resultado,metadata={}){return JSON.parse(JSON.stringify({metodo:RULA_META,fecha:new Date().toISOString(),entrada,resultado,metadata}));}
