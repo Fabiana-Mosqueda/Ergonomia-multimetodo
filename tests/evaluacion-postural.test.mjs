@@ -24,11 +24,12 @@ function syntheticDetectedPose() {
 function syntheticPoseForDimensions(ancho, alto) {
   const pixels = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0.1 }));
   const put = (index, x, y) => { pixels[index] = { x: x / ancho, y: y / alto, visibility: 0.9 }; };
-  put(0, 450, 100); put(11, 400, 200); put(12, 500, 200);
-  put(23, 400, 600); put(24, 500, 600);
-  put(13, 300, 250); put(14, 600, 250);
-  put(15, 300, 450); put(16, 600, 450);
-  put(19, 320, 500); put(20, 580, 500);
+  const shoulderMidX=500+Math.tan(Math.PI/6)*400,elbowOffsetX=Math.cos(75*Math.PI/180)*200,elbowOffsetY=Math.sin(75*Math.PI/180)*200;
+  put(0, shoulderMidX, 100); put(11, shoulderMidX-50, 200); put(12, shoulderMidX+50, 200);
+  put(23, 450, 600); put(24, 550, 600);
+  put(13, shoulderMidX-50+elbowOffsetX, 200+elbowOffsetY); put(14, shoulderMidX+50+elbowOffsetX, 200+elbowOffsetY);
+  put(15, shoulderMidX-50+elbowOffsetX+30, 200+elbowOffsetY+180); put(16, shoulderMidX+50+elbowOffsetX-30, 200+elbowOffsetY+180);
+  put(19, shoulderMidX-20+elbowOffsetX+30, 200+elbowOffsetY+225); put(20, shoulderMidX+20+elbowOffsetX-30, 200+elbowOffsetY+225);
   return { status: 'DETECTED', landmarks: pixels.map((point, index) => ({ ...point, index })) };
 }
 
@@ -38,6 +39,9 @@ test('estima la misma geometría 2D en imágenes 1:1, 4:3, 3:4 y 16:9', () => {
   const estimatesByImage = dimensions.map(([ancho, alto]) =>
     estimarAngulosPosturales(syntheticPoseForDimensions(ancho, alto), { ancho, alto }));
   const baseline = new Map(estimatesByImage[0].map(item => [item.key, item.valor]));
+  assert.equal(baseline.get('rula.tronco.angulo'),30);
+  assert.equal(baseline.get('rula.ua.izq.angulo'),45);
+  assert.equal(baseline.get('rula.ua.der.angulo'),45);
   for (const estimates of estimatesByImage.slice(1)) {
     assert.deepEqual(estimates.map(item => item.key), [...baseline.keys()]);
     for (const item of estimates) {
