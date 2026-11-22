@@ -82,15 +82,21 @@ test('genera informe local con evidencias, estimaciones, confirmaciones y result
 test('el informe conserva condiciones seleccionadas y trazabilidad de ángulos del cálculo directo',()=>{
   const state=crearStateInforme();
   state.resultados=[{id:'eval-directa',metodo:{id:'RULA',nombre:'RULA'},fecha:'2026-11-07',resultado:{valorPrincipal:5,nivelAccion:3,interpretacion:{title:'Investigar y actuar pronto',desc:'Cambios en corto plazo'}},metadata:{
-    evidenciaId:'ev1',condicionesDirectas:{side:'AMBOS',armSense:'FLEXION',legs:'BILATERAL_SIMETRICO',activity:'REPETITIVA',force:'2_10',coupling:'BUENO'},
+    evidenciaId:'ev1',condicionesDirectas:{side:'AMBOS',armSense:'FLEXION',neckSense:'FLEXION',trunkSense:'EXTENSION',legs:'BILATERAL_SIMETRICO',activity:'REPETITIVA',force:'2_10',coupling:'BUENO'},sentidosPorDefecto:{cuello:true,tronco:false},
     supuestosMetodo:['Cuello y tronco en flexión'],angulos2D:[{key:'rula.tronco.angulo',label:'Tronco',valor:18.2,unidad:'°',metodo:'MEDIAPIPE_POSE_2D',versionMetodo:'1.0',visibilidadMinima:.8,estadoRevision:'REVISION_CONFIRMADA_2D'}]
   }}];
   const html=generarInformeTecnicoHTML(state);
   assert.match(html,/Condiciones profesionales y ángulos 2D asociados/);
   assert.match(html,/Ambos lados/);
+  assert.match(html,/Sentido del cuello: Flexión/);
+  assert.match(html,/Sentido del tronco: Extensión/);
+  assert.match(html,/La foto no permite saber el sentido; confirmalo mirando la imagen/);
   assert.match(html,/Bilateral simétrico/);
   assert.match(html,/Cuello y tronco en flexión/);
   assert.match(html,/MEDIAPIPE_POSE_2D/);
+  state.resultados[0].metadata.sentidosPorDefecto={cuello:false,tronco:false};
+  const reviewedHtml=generarInformeTecnicoHTML(state);
+  assert.doesNotMatch(reviewedHtml,/La foto no permite saber el sentido; confirmalo mirando la imagen/);
 });
 
 test('el informe presenta RWL y LI redondeados junto con su categoría de riesgo NIOSH',()=>{

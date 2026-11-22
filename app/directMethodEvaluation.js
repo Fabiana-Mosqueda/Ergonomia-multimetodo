@@ -241,8 +241,8 @@ export function crearEntradaRULADirecta(angles,context){
     });
   }
   Object.assign(values,{
-    'rula.cuello.sentido':'FLEXION','rula.cuello.rotacion':false,'rula.cuello.lateral':false,
-    'rula.tronco.sentido':'FLEXION','rula.tronco.rotacion':false,'rula.tronco.lateral':false,
+    'rula.cuello.sentido':context.neckSense||'FLEXION','rula.cuello.rotacion':false,'rula.cuello.lateral':false,
+    'rula.tronco.sentido':context.trunkSense||'FLEXION','rula.tronco.rotacion':false,'rula.tronco.lateral':false,
     'rula.piernas':toRulaLegs(context.legs),
   });
   const observaciones=Object.fromEntries(REQUISITOS_RULA_OBSERVACION.map(req=>[req.key,{valor:values[req.key]}]));
@@ -260,8 +260,8 @@ export function calcularREBADirecto(angles,context){
   const sides=selectedSides(context), candidates=sides.map(side=>{
     const arm=angleFor(angles,poseKey(side,'ua'));
     const entrada={
-      neckAngulo:angleFor(angles,'rula.cuello.angulo'),neckSentido:'FLEXION',neckRotacion:false,neckLateral:false,
-      trunkAngulo:angleFor(angles,'rula.tronco.angulo'),trunkSentido:'FLEXION',trunkRotacion:false,trunkLateral:false,
+      neckAngulo:angleFor(angles,'rula.cuello.angulo'),neckSentido:context.neckSense||'FLEXION',neckRotacion:false,neckLateral:false,
+      trunkAngulo:angleFor(angles,'rula.tronco.angulo'),trunkSentido:context.trunkSense||'FLEXION',trunkRotacion:false,trunkLateral:false,
       legsApoyo:toRebaLegs(context.legs),legsFlexion:'NINGUNA',
       upperArmAngulo:arm,upperArmSentido:context.armSense,upperArmHombroElevado:false,upperArmAbduccion:false,upperArmApoyo:false,
       lowerArmAngulo:angleFor(angles,poseKey(side,'antebrazo')),wristAngulo:angleFor(angles,poseKey(side,'muneca')),wristDesviacion:'NINGUNA',
@@ -276,7 +276,7 @@ export function calcularREBADirecto(angles,context){
   return {...winner,ladosEvaluados:sides,candidatos:candidates,cargaKgAsumida:assumeBand,advertencias:advertenciaCarga?[advertenciaCarga]:[]};
 }
 
-export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,resultado,{revisadaPorProfesional=false,fechaConfirmacion=null}={}){
+export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,resultado,{revisadaPorProfesional=false,fechaConfirmacion=null,sentidosPorDefecto={}}={}){
   const origenContexto='OBSERVACION_CONFIRMADA';
   const origenAngulo='ESTIMACION_2D_USADA_EN_EVALUACION';
   const out=[];
@@ -295,7 +295,10 @@ export function datosObservacionalesDirectos(metodo,angles,context,evidenciaId,r
     const variable=metodo==='REBA'?sourceKey.replace(/^rula\.cuello\./,'reba.cuello.').replace(/^rula\.tronco\./,'reba.tronco.').replace(/^rula\.ua\./,'reba.brazoSuperior.').replace(/^rula\.antebrazo\./,'reba.antebrazo.').replace(/^rula\.muneca\./,'reba.muneca.'):sourceKey;
     push(variable,variable,Number(item.valor),'°',origenAngulo,{...med,confirmadaEnCalculo:revisadaPorProfesional===true});
   }
-  for(const [key,value] of Object.entries(context))push('contexto.'+key,key,value,'categoría');
+  for(const [key,value] of Object.entries(context)){
+    const sentidoDefault=key==='neckSense'&&sentidosPorDefecto.cuello===true||key==='trunkSense'&&sentidosPorDefecto.tronco===true;
+    push('contexto.'+key,key,value,'categoría',sentidoDefault?'SUPUESTO_NEUTRO':origenContexto);
+  }
   return out;
 }
 

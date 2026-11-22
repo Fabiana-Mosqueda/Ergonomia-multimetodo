@@ -352,6 +352,12 @@ test('la sección 9 ofrece cálculo directo nativo con motores oficiales y ocult
   assert.match(html, /id="directCalcPanel"/);
   assert.match(html, /id="directCalcRula"[^>]*>Calcular RULA/);
   assert.match(html, /id="directCalcReba"[^>]*>Calcular REBA/);
+  assert.match(html, /id="directNeckSense"><option value="FLEXION" selected>Flexión<\/option><option value="EXTENSION">Extensión<\/option>/);
+  assert.match(html, /id="directTrunkSense"><option value="FLEXION" selected>Flexión<\/option><option value="EXTENSION">Extensión<\/option>/);
+  assert.match(html, /La foto no permite saber el sentido; confirmalo mirando la imagen/);
+  assert.match(html, /sentidosDirectosPorDefecto\.cuello=false/);
+  assert.match(html, /sentidosDirectosPorDefecto\.tronco=false/);
+  assert.match(html, /sentidosPorDefecto,angulos2D/);
   assert.match(html, /crearEntradaRULADirecta\(angles,context\)/);
   assert.match(html, /calcularRULA\(entrada\)/);
   assert.match(html, /calcularREBADirecto\(angles,context\)/);

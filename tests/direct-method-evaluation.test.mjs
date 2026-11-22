@@ -91,6 +91,19 @@ test('la entrada directa RULA transforma ángulos y condiciones en la entrada of
   assert.equal(direct.observaciones['rula.ua.izq.angulo'],45);
 });
 
+test('el cálculo directo transmite el sentido elegido del cuello y el tronco a RULA y REBA',()=>{
+  const extension={...contexto,neckSense:'EXTENSION',trunkSense:'EXTENSION'};
+  const rula=crearEntradaRULADirecta(angulos(),extension);
+  assert.equal(rula.observaciones['rula.cuello.sentido'],'EXTENSION');
+  assert.equal(rula.observaciones['rula.tronco.sentido'],'EXTENSION');
+  const reba=calcularREBADirecto(angulos(),extension);
+  assert.equal(reba.entrada.neckSentido,'EXTENSION');
+  assert.equal(reba.entrada.trunkSentido,'EXTENSION');
+  const defaults=crearEntradaRULADirecta(angulos(),contexto);
+  assert.equal(defaults.observaciones['rula.cuello.sentido'],'FLEXION');
+  assert.equal(defaults.observaciones['rula.tronco.sentido'],'FLEXION');
+});
+
 test('RULA aplica las categorías de fuerza intermitentes o estáticas/repetitivas según la actividad elegida',()=>{
   const direct=crearEntradaRULADirecta(angulos(),{...contexto,force:'2_10',activity:'REPETITIVA'});
   assert.equal(direct.observaciones['rula.fuerza'],'2_10KG_ESTATICA_REPETITIVA');
@@ -133,4 +146,8 @@ test('la metadata metodológica registra la selección y los ángulos con trazab
   const data=datosObservacionalesDirectos('RULA',angles,contexto,'ev-1',result);
   assert.ok(data.some(item=>item.variable==='rula.ua.izq.angulo'&&item.origen==='ESTIMACION_2D_USADA_EN_EVALUACION'&&item.medicion.metodoEstimacion==='MEDIAPIPE_POSE_2D'));
   assert.ok(data.some(item=>item.variable==='contexto.side'&&item.valor==='AMBOS'));
+  const directions={...contexto,neckSense:'FLEXION',trunkSense:'EXTENSION'};
+  const directionData=datosObservacionalesDirectos('RULA',angles,directions,'ev-1',result,{sentidosPorDefecto:{cuello:true,tronco:false}});
+  assert.ok(directionData.some(item=>item.variable==='contexto.neckSense'&&item.origen==='SUPUESTO_NEUTRO'&&item.confirmado===false));
+  assert.ok(directionData.some(item=>item.variable==='contexto.trunkSense'&&item.origen==='OBSERVACION_CONFIRMADA'&&item.confirmado===true));
 });

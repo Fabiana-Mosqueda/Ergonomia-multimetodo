@@ -277,6 +277,9 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
  <div><label for="directEvidence">Fotografía / evidencia</label><select id="directEvidence"><option value="">Seleccioná una evidencia</option></select></div>
   <div><label for="directSide">Lado/miembro a evaluar</label><select id="directSide"><option value="AMBOS">Ambos lados (usar el mayor puntaje)</option><option value="izq">Izquierdo</option><option value="der" selected>Derecho</option></select></div>
   <div><label for="directArmSense">Sentido del brazo</label><select id="directArmSense"><option value="FLEXION">Flexión</option><option value="EXTENSION">Extensión</option></select></div>
+  <div><label for="directNeckSense">Sentido del cuello</label><select id="directNeckSense"><option value="FLEXION" selected>Flexión</option><option value="EXTENSION">Extensión</option></select></div>
+  <div><label for="directTrunkSense">Sentido del tronco</label><select id="directTrunkSense"><option value="FLEXION" selected>Flexión</option><option value="EXTENSION">Extensión</option></select></div>
+  <p class="compact-hint" style="grid-column:1/-1">La foto no permite saber el sentido; confirmalo mirando la imagen.</p>
   <div><label for="directLegs">Apoyo de piernas</label><select id="directLegs"><option value="BILATERAL_SIMETRICO" selected>Bilateral simétrico</option><option value="UNILATERAL_O_INESTABLE">Unilateral o inestable</option><option value="SENTADO">Sentado</option></select></div>
   <div><label for="directActivity">Actividad muscular</label><select id="directActivity"><option value="REPETITIVA">Repetitiva &gt;4 veces/min</option><option value="ESTATICA">Estática &gt;1 min</option><option value="OCASIONAL" selected>Ocasional</option></select></div>
   <div><label for="directForce">Carga o fuerza ejercida</label><select id="directForce"><option value="LT2">&lt;2 kg</option><option value="2_10" selected>2 a 10 kg</option><option value="GT10">&gt;10 kg</option></select></div>
@@ -427,6 +430,7 @@ import {advertenciasCercaniaCorte} from './modules/cortesAngulares.js';
 
 const state={id:crypto.randomUUID(),schemaVersion:'1.0',creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
+const sentidosDirectosPorDefecto={cuello:true,tronco:true};
 const estimacionPosePendiente=new Map();
 let paqueteImportacionPendiente=null;
 let rebaScopeEvidenceId=null;
@@ -1105,33 +1109,36 @@ async function calcularMetodoDirecto(metodo){
   if(!registro)throw new Error('Seleccioná una evidencia con ángulos 2D detectados.');
   if($('directReview2dAssumptions')?.checked!==true)throw new Error('Antes de calcular, marcá «Revisé las estimaciones 2D y los supuestos».');
   const fechaConfirmacion=new Date().toISOString();
-  const context={side:$('directSide').value,armSense:$('directArmSense').value,legs:$('directLegs').value,activity:$('directActivity').value,force:$('directForce').value,coupling:$('directCoupling').value,loadKg:$('directRebaLoadKg')?.value||''};
-  if(Object.values(context).some(value=>!value))throw new Error('Elegí lado, apoyo de piernas, actividad, carga y agarre antes de calcular.');
+  const context={side:$('directSide').value,armSense:$('directArmSense').value,neckSense:$('directNeckSense').value,trunkSense:$('directTrunkSense').value,legs:$('directLegs').value,activity:$('directActivity').value,force:$('directForce').value,coupling:$('directCoupling').value,loadKg:$('directRebaLoadKg')?.value||''};
+  if(['side','armSense','neckSense','trunkSense','legs','activity','force','coupling'].some(key=>!context[key]))throw new Error('Elegí lado, sentidos posturales, apoyo de piernas, actividad, carga y agarre antes de calcular.');
+  const sentidosPorDefecto={cuello:sentidosDirectosPorDefecto.cuello,tronco:sentidosDirectosPorDefecto.tronco};
+  const advertenciaSentido='La foto no permite saber el sentido; confirmalo mirando la imagen.';
+  const advertenciasSentidos=Object.values(sentidosPorDefecto).some(Boolean)?[advertenciaSentido]:[];
   const angles=Object.fromEntries((registro.angulos||[]).map(item=>[item.key,item]));
   const registroUsado={...registro,angulos:estimacionesParaLados(registro,context)};
   const angulosParaCorte=registroUsado.angulos.map(item=>String(item.key||'').includes('.ua.')?{...item,sentido:context.armSense}:item);
   const advertenciasCortes=advertenciasCercaniaCorte(angulosParaCorte,metodo);
   let entrada,resultado,metadata;
   if(metodo==='RULA'){
-   const direct=crearEntradaRULADirecta(angles,context);entrada=direct.entrada;resultado=calcularRULA(entrada);resultado={...resultado,advertencias:[...resultado.advertencias,...direct.advertencias,...advertenciasCortes]};
+   const direct=crearEntradaRULADirecta(angles,context);entrada=direct.entrada;resultado=calcularRULA(entrada);resultado={...resultado,advertencias:[...resultado.advertencias,...direct.advertencias,...advertenciasCortes,...advertenciasSentidos]};
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
-   const angleRecords=datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion});
+   const angleRecords=datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion,sentidosPorDefecto});
    const datosParaMotor=direct.observaciones;
    const elegidos=new Set(['rula.ua.izq.sentido','rula.ua.der.sentido','rula.piernas','rula.actividad.estatica','rula.actividad.repetitiva','rula.fuerza']);
-   const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>{const origen=key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'RULA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>{const sentidoDefault=key==='rula.cuello.sentido'&&sentidosPorDefecto.cuello||key==='rula.tronco.sentido'&&sentidosPorDefecto.tronco;const origen=key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':sentidoDefault?'SUPUESTO_NEUTRO':elegidos.has(key)||key==='rula.cuello.sentido'||key==='rula.tronco.sentido'?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'RULA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
    const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
-   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.',...(context.force==='LT2'&&context.activity!=='OCASIONAL'?['RULA conserva <2KG_INTERMITENTE porque no define <2 kg estático/repetitivo.']:[])]};
+   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,sentidosPorDefecto,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestos,supuestosMetodo:['Cuello y tronco sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.',...(Object.values(sentidosPorDefecto).some(Boolean)?['Se mantuvo Flexión como valor por defecto para el sentido del cuello y/o tronco.']:[]),...(context.force==='LT2'&&context.activity!=='OCASIONAL'?['RULA conserva <2KG_INTERMITENTE porque no define <2 kg estático/repetitivo.']:[])]};
    const check=document.querySelector('.metodo[value="RULA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotRULA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('RULA'));
    registrarDatosDirectosConfirmados('RULA',datosObservacionales,evidenciaId);mostrarPropuestasRelacionadasPendientes('RULA');
   }else{
-   const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado={...direct.resultado,advertencias:[...direct.resultado.advertencias,...advertenciasCortes]};
+   const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado={...direct.resultado,advertencias:[...direct.resultado.advertencias,...advertenciasCortes,...advertenciasSentidos]};
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
-   const angleRecords=datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion});
+   const angleRecords=datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion,sentidosPorDefecto});
    const elegidos=new Set(['upperArmSentido','legsApoyo','cargaKg','acoplamiento','actividad']);
-   const datosObservacionales=Object.fromEntries(Object.entries(entrada).filter(([key])=>key!=='cargaKgAsumida').map(([key,valor])=>{const assumed=key==='cargaKg'&&direct.advertencias.length>0;const origen=key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':assumed?'SUPUESTO_NEUTRO':elegidos.has(key)?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'REBA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   const datosObservacionales=Object.fromEntries(Object.entries(entrada).filter(([key])=>key!=='cargaKgAsumida').map(([key,valor])=>{const assumed=key==='cargaKg'&&direct.advertencias.length>0;const sentidoDefault=key==='neckSentido'&&sentidosPorDefecto.cuello||key==='trunkSentido'&&sentidosPorDefecto.tronco;const origen=key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':assumed||sentidoDefault?'SUPUESTO_NEUTRO':elegidos.has(key)||key==='neckSentido'||key==='trunkSentido'?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'REBA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
    const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
-   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestos,supuestosMetodo:['Cuello y tronco considerados en flexión; sin rotación ni inclinación lateral.','Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.',...(direct.advertencias.length?['La categoría 2–10 kg usa 6 kg como valor representativo; si la masa real es menor a 5 kg, el puntaje puede quedar sobreestimado.']:[])]};
+   metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,sentidosPorDefecto,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestos,supuestosMetodo:['Cuello y tronco sin rotación ni inclinación lateral.',...(Object.values(sentidosPorDefecto).some(Boolean)?['Se mantuvo Flexión como valor por defecto para el sentido del cuello y/o tronco.']:[]),'Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.',...(direct.advertencias.length?['La categoría 2–10 kg usa 6 kg como valor representativo; si la masa real es menor a 5 kg, el puntaje puede quedar sobreestimado.']:[])]};
    const check=document.querySelector('.metodo[value="REBA"]');if(check&&!check.checked)check.click();
    registrarEvaluacion(state,normalizarSnapshotEvaluacionDirecta(snapshotREBA(entrada,resultado,metadata)),vinculosSeguimientoParaNuevaEvaluacion('REBA'));
    registrarDatosDirectosConfirmados('REBA',datosObservacionales,evidenciaId);mostrarPropuestasRelacionadasPendientes('REBA');
@@ -2064,6 +2071,8 @@ $('calcRebaBtn').onclick=async()=>{
 };
 $('directCalcRula').onclick=()=>calcularMetodoDirecto('RULA');
 $('directCalcReba').onclick=()=>calcularMetodoDirecto('REBA');
+$('directNeckSense').addEventListener('change',()=>{sentidosDirectosPorDefecto.cuello=false;});
+$('directTrunkSense').addEventListener('change',()=>{sentidosDirectosPorDefecto.tronco=false;});
 $('addDirectNioshSubtask').onclick=()=>{
  const host=$('directNioshSubtasks'),number=host.querySelectorAll('[data-niosh-task]').length+2;
  const card=document.createElement('div');card.className='ai-box';card.dataset.nioshTask='true';
