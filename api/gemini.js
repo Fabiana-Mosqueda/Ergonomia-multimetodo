@@ -29,10 +29,12 @@ const MODELOS_COMPATIBLES_IMAGEN = new Set(['gemini-3.5-flash-lite','gemini-3.8-
 
 function allowedOrigin(origin){
   if(!origin) return null;
-  const configured=(process.env.ALLOWED_ORIGINS||'https://fabiana-mosqueda.github.io')
+  const configured=(process.env.ALLOWED_ORIGINS||'')
     .split(',')
     .map(x=>x.trim()).filter(Boolean);
+  configured.push('https://fabiana-mosqueda.github.io','https://ergonomia-multimetodo.vercel.app');
   if(configured.includes(origin)) return origin;
+  if(/^https:\/\/ergonomia-multimetodo(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin))return origin;
   if(origin.startsWith('http://localhost:')) return origin;
   return null;
 }
@@ -75,7 +77,7 @@ function rateLimitExceeded(req,now=Date.now()){
 async function handlerGemini(req,res){
   const requestOrigin=req.headers?.origin;
   const origin=allowedOrigin(requestOrigin);
-  if(requestOrigin&&!origin)return res.status(403).json({error:{message:'Origen no permitido.'}});
+  if(requestOrigin&&!origin)return res.status(403).json({error:{code:'ORIGIN_NOT_ALLOWED',message:'Origen no permitido.'}});
   if(origin){
     res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Vary','Origin');
@@ -84,6 +86,10 @@ async function handlerGemini(req,res){
   }
   if(req.method==='OPTIONS') return res.status(204).end();
   if(req.method!=='POST') return res.status(405).json({error:{message:'Método no permitido.'}});
+  const modeloPrincipal=process.env.GEMINI_MODEL||'gemini-3.5-flash-lite';
+  if(!MODELOS_COMPATIBLES_IMAGEN.has(modeloPrincipal)){
+    return res.status(500).json({error:{code:'GEMINI_MODEL_NOT_ALLOWED',message:'GEMINI_MODEL no está en la lista de modelos permitidos.'}});
+  }
   if(rateLimitExceeded(req))return res.status(429).json({error:{code:'RATE_LIMIT',message:'Se alcanzó el límite temporal de solicitudes. Probá de nuevo más tarde.'}});
   if(!process.env.GEMINI_API_KEY){
     return res.status(500).json({error:{message:'El servidor no tiene configurada GEMINI_API_KEY.'}});
@@ -111,10 +117,6 @@ async function handlerGemini(req,res){
   const intentados=[];
   const iniciado=Date.now();
   const deadline=iniciado+REQUEST_BUDGET_MS;
-  const modeloPrincipal=process.env.GEMINI_MODEL||'gemini-3.5-flash-lite';
-  if(!MODELOS_COMPATIBLES_IMAGEN.has(modeloPrincipal)){
-    return res.status(500).json({error:{code:'GEMINI_MODEL_CONFIG',message:'GEMINI_MODEL debe identificar un modelo configurado y compatible con imágenes.'}});
-  }
   const modelosFallback=(process.env.GEMINI_FALLBACK_MODELS||'').split(',').map(modelo=>modelo.trim()).filter(modelo=>MODELOS_COMPATIBLES_IMAGEN.has(modelo));
   const modelos=Array.from(new Set([modeloPrincipal,...modelosFallback])).slice(0,3);
   for(const modelo of modelos){
@@ -181,4 +183,5 @@ async function handlerGemini(req,res){
 // propiedad nombrada para consumidores que requieren el módulo como objeto.
 module.exports = handlerGemini;
 module.exports.handlerGemini = handlerGemini;
+module.exports.validGeminiRequest = validGeminiRequest;
 

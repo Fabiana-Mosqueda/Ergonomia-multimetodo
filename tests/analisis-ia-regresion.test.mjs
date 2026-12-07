@@ -6,6 +6,7 @@ import {normalizarObservacion} from '../app/modeloCaso.js';
 import {reconciliarResultadoIA} from '../app/modules/reconciliacionIA.js';
 import {crearPersistenciaCaso} from '../app/persistenciaCaso.js';
 import {FakeIndexedDB} from './helpers/fake-indexeddb.mjs';
+import {validGeminiRequest} from '../api/gemini.js';
 const htmlUrl=new URL('../app/index.html',import.meta.url);
 async function cargarAnalizarConIA(state,respuestaIA,imagenes){
  const html=await readFile(htmlUrl,'utf8'),inicio=html.indexOf('async function analizarConIA(){'),fin=html.indexOf("\n$('testGeminiBtn')",inicio);
@@ -33,6 +34,7 @@ test('analizarConIA reconcilia, mapea etiquetas frescas a evidencias enviadas y 
  const respuesta={resumen:'controlado',observaciones:[{texto:'Cuello flexionado',estado:'OBSERVADO',evidencias:['E1']},{texto:'Desviación lateral',estado:'ESTIMADO',evidencias:['E2']}],factores:[{codigo:'A',texto:'Factor nuevo',evidencias:['E2']}],seguridad:[{texto:'Alerta nueva',estado:'ALERTA DE SEGURIDAD',evidencias:['E1']}],metodos:[],datos_por_confirmar:[]};
  const imagenes=[['ev-1',{id:'ev-1',nombre:'frontal.jpg',etiqueta:'E8'}],['ev-2',{id:'ev-2',nombre:'lateral.jpg',etiqueta:'E8'}]];
  const {analizarConIA,contexto}=await cargarAnalizarConIA(state,respuesta,imagenes);await analizarConIA();
+ assert.equal(validGeminiRequest(contexto.solicitudIA),true,'el cuerpo que armó el flujo técnico debe pasar la lista blanca del endpoint');
  const parts=contexto.solicitudIA.contents[0].parts,labels=parts.filter(p=>typeof p.text==='string'&&/^E\d+:/.test(p.text)).map(p=>p.text.match(/^(E\d+):/)[1]);assert.deepEqual(Array.from(labels),['E1','E2']);
  for(const old of anteriores)assert.deepEqual(state.observaciones.find(x=>x.id===old.id),old);
  const successor=state.observaciones.find(x=>x.yaRechazado?.id===rechazada.id);assert.ok(successor);assert.equal(successor.estadoValidacion,'PENDIENTE');assert.deepEqual(successor.evidencias,['ev-1']);

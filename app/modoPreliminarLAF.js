@@ -24,7 +24,7 @@ function escaparHTML(str = "") {
  * en un texto claro y legible por el usuario, garantizando que NUNCA devuelva "[object Object]".
  */
 export function extraerMensajeErrorLegible(payload = null, status = 0) {
-  if (status === 404) return "El servicio de IA no está disponible en esta versión.";
+  if (status === 404) return mensajeServicioIA(status, "");
   if (typeof payload === "string" && /^\s*</.test(payload)) {
     return "El servicio de IA devolvió una respuesta inesperada. Probá más tarde.";
   }
@@ -82,6 +82,21 @@ export function extraerMensajeErrorLegible(payload = null, status = 0) {
 
   const mensajeFinal = Array.from(new Set(partes.filter(Boolean))).join(" | ");
   return mensajeFinal || ("Error de comunicación con el servicio visual" + (status ? " (HTTP " + status + ")" : ""));
+}
+
+export function mensajeServicioIA(status, code, respuestaNoJSON = false) {
+  const labels = {
+    ORIGIN_NOT_ALLOWED: "origen no permitido",
+    INVALID_REQUEST: "solicitud inválida",
+    RATE_LIMIT: "límite temporal alcanzado",
+    GEMINI_QUOTA: "cuota de IA agotada",
+    GEMINI_TIMEOUT: "tiempo de espera agotado",
+    GEMINI_MODEL_NOT_ALLOWED: "modelo no permitido",
+    GEMINI_MODEL_CONFIG: "configuración de modelo inválida",
+    GEMINI_PROVIDER_ERROR: "proveedor de IA no disponible"
+  };
+  const label = status === 404 ? "servicio no disponible" : respuestaNoJSON ? "respuesta no JSON" : labels[String(code || "")] || "error no detallado";
+  return "Servicio de IA no disponible (" + status + ": " + label + ").";
 }
 
 export function construirPromptModoPreliminar({ contextoBreve = "" } = {}) {
@@ -443,23 +458,18 @@ export async function analizarFotografiaModoPreliminar({
     textoCrudo = typeof response.text === "function" ? await response.text() : "";
     payload = textoCrudo ? JSON.parse(textoCrudo) : null;
   } catch (_) {
-    if (response.ok && /^\s*</.test(textoCrudo)) {
-      throw new Error("El servicio de IA devolvió una respuesta inesperada. Probá más tarde.");
-    }
     payload = null;
   }
 
-  if (response.status === 404) {
-    throw new Error("El servicio de IA no está disponible en esta versión.");
-  }
+  const contentType = String(response.headers?.get?.("content-type") || "").toLowerCase();
+  const respuestaNoJSON = /^\s*</.test(textoCrudo) || Boolean(contentType && !contentType.includes("application/json"));
 
   if (!response.ok) {
-    const detalleLegible = extraerMensajeErrorLegible(payload || textoCrudo, response.status);
-    throw new Error("El servicio de análisis visual no pudo procesar la imagen (" + detalleLegible + "). No se generaron recomendaciones automáticas.");
+    throw new Error(mensajeServicioIA(response.status, payload?.error?.code, respuestaNoJSON));
   }
 
-  if (typeof payload !== "object" || payload === null || !String(response.headers?.get?.("content-type") || "application/json").includes("application/json")) {
-    throw new Error("El servicio de IA devolvió una respuesta inesperada. Probá más tarde.");
+  if (typeof payload !== "object" || payload === null || respuestaNoJSON) {
+    throw new Error(mensajeServicioIA(response.status || 200, "", true));
   }
 
   if (!payload && !textoCrudo) {

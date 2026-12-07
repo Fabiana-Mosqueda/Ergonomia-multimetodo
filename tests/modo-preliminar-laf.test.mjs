@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   analizarFotografiaModoPreliminar,
   extraerMensajeErrorLegible,
+  mensajeServicioIA,
   procesarRespuestaModoPreliminar,
   tieneContenidoBorradorTecnico,
   resguardarBorradorActivoAntesDeConvertir,
@@ -19,6 +20,7 @@ import { calcularRULA } from "../app/modules/rula.js";
 import { transformarEntradaObservacionalRULA } from "../app/rulaDatos.js";
 import { calcularNIOSH } from "../app/modules/niosh.js";
 import { generarInformeTecnicoHTML } from "../app/informeTecnico.js";
+import {validGeminiRequest} from '../api/gemini.js';
 
 function crearRepositorioCasosMemoria(){return {borrador:null,casos:new Map()}}
 
@@ -37,7 +39,7 @@ test("los prompts de IA auditan el EPP biológico y mantienen riesgos eléctrico
 
 test('el 404 de IA muestra el mensaje solicitado sin filtrar detalles del servidor', async()=>{
   await assert.rejects(analizarFotografiaModoPreliminar({base64Data:'AA==',fetchImpl:async()=>({ok:false,status:404,text:async()=>'<html>stack secreto</html>',headers:{get:()=> 'text/html'}})}),error=>{
-    assert.match(error.message,/El servicio de IA no está disponible en esta versión\./);
+    assert.match(error.message,/Servicio de IA no disponible \(404: servicio no disponible\)\./);
     assert.doesNotMatch(error.message,/stack secreto|<html/i);
     return true;
   });
@@ -45,10 +47,14 @@ test('el 404 de IA muestra el mensaje solicitado sin filtrar detalles del servid
 
 test('una respuesta HTML inesperada de IA se convierte en un mensaje simple', async()=>{
   await assert.rejects(analizarFotografiaModoPreliminar({base64Data:'AA==',fetchImpl:async()=>({ok:true,status:200,text:async()=>'<html>servidor interno</html>',headers:{get:()=> 'text/html'}})}),error=>{
-    assert.match(error.message,/respuesta inesperada/i);
+    assert.match(error.message,/200: respuesta no JSON/i);
     assert.doesNotMatch(error.message,/servidor interno|<html/i);
     return true;
   });
+});
+
+test('el estado 403 muestra motivo legible derivado solo del código seguro',()=>{
+  assert.equal(mensajeServicioIA(403,'ORIGIN_NOT_ALLOWED'),'Servicio de IA no disponible (403: origen no permitido).');
 });
 async function guardarBorradorActivo(repo,state){repo.borrador=structuredClone(state);return true}
 async function cargarBorradorActivo(repo){return repo.borrador&&structuredClone(repo.borrador)}
@@ -229,8 +235,8 @@ test("Caso F — Errores estructurados (objetos anidados, cuota 429, respuestas 
     },
     (err) => {
       assert.ok(!err.message.includes("[object Object]"), "Prohibido mostrar [object Object]: " + err.message);
-      assert.ok(err.message.includes("Invalid image payload or unsupported model"));
-      assert.ok(err.message.includes("No se generaron recomendaciones automáticas"));
+      assert.match(err.message,/Servicio de IA no disponible \(502: error no detallado\)\./);
+      assert.ok(!err.message.includes("Invalid image payload or unsupported model"),'no debe exponer el mensaje recibido del proveedor');
       return true;
     }
   );
@@ -274,13 +280,14 @@ test("Caso G — Validación estricta del payload enviado a /api/gemini: solo en
 
   await analizarFotografiaModoPreliminar({
     mimeType: "image/jpeg",
-    base64Data: "BASE64_IMAGEN_VALIDA",
+    base64Data: "AQID",
     nombreArchivo: "gabinete-coronaria.jpeg",
     contextoBreve: "Unidad Coronaria",
     fetchImpl: mockFetch
   });
 
   assert.ok(cuerpoRecibido && typeof cuerpoRecibido === "object");
+  assert.equal(validGeminiRequest(cuerpoRecibido),true,'el cuerpo que armó el modo preliminar debe pasar la lista blanca del endpoint');
   const clavesNivelSuperior = Object.keys(cuerpoRecibido);
   assert.deepEqual(clavesNivelSuperior.sort(), ["contents", "generationConfig"], "No debe enviar modoPreliminar, caso, tarea, contexto ni evidencias como claves de primer nivel");
 
@@ -292,7 +299,7 @@ test("Caso G — Validación estricta del payload enviado a /api/gemini: solo en
   assert.equal(partes.length, 2);
   assert.ok(partes[0].text.includes("Unidad Coronaria"), "El contexto opcional debe ir dentro del prompt de texto");
   assert.equal(partes[1].inline_data.mime_type, "image/jpeg");
-  assert.equal(partes[1].inline_data.data, "BASE64_IMAGEN_VALIDA");
+  assert.equal(partes[1].inline_data.data, "AQID");
 });
 
 test("Caso L (Regresión) — Caso A con fotos de limpieza de vidrios y pose NO contamina la evaluación técnica al convertir el Hallazgo B (gabinete de incendio)", () => {

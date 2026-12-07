@@ -1,11 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/gemini.js';
+import handler, {validGeminiRequest} from '../api/gemini.js';
 
 function response(){
   return {statusCode:200,headers:{},body:null,setHeader(k,v){this.headers[k]=v;return this;},status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;},send(v){this.body=v;return this;},end(){return this;}};
 }
 function request(){return {method:'POST',headers:{origin:'http://localhost:3000','x-forwarded-for':'127.0.0.1'},body:{contents:[{parts:[{text:'test'}]}]}};}
+
+test('la lista de orígenes acepta producción y previews del proyecto, pero no dominios parecidos',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY;let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';
+    globalThis.fetch=async()=>{calls++;return {ok:true,text:async()=>'{}'};};
+    for(const origin of ['https://ergonomia-multimetodo.vercel.app','https://ergonomia-multimetodo-git-codex-fix-fabiana.vercel.app']){
+      const req=request();req.headers.origin=origin;const res=response();await handler(req,res);
+      assert.equal(res.statusCode,200);assert.equal(res.headers['Access-Control-Allow-Origin'],origin);
+    }
+    const req=request();req.headers.origin='https://ergonomia-multimetodo.vercel.app.evil.example';const res=response();await handler(req,res);
+    assert.equal(res.statusCode,403);assert.equal(res.body.error.code,'ORIGIN_NOT_ALLOWED');assert.equal(calls,2);
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;}
+});
+
+test('el modelo principal fuera de lista produce un código claro antes de llamar al proveedor',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY,oldModel=process.env.GEMINI_MODEL;let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';process.env.GEMINI_MODEL='modelo-inventado';globalThis.fetch=async()=>{calls++;return {ok:true,text:async()=>'{}'};};
+    const req=request();req.headers['x-forwarded-for']='192.0.2.92';const res=response();await handler(req,res);
+    assert.equal(res.statusCode,500);assert.equal(res.body.error.code,'GEMINI_MODEL_NOT_ALLOWED');
+    assert.match(res.body.error.message,/GEMINI_MODEL.*lista de modelos permitidos/);assert.equal(calls,0);
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;if(oldModel===undefined)delete process.env.GEMINI_MODEL;else process.env.GEMINI_MODEL=oldModel;}
+});
+
+test('la lista blanca acepta la forma completa real de ambos flujos de IA',()=>{
+  const preliminary={contents:[{parts:[{text:'prompt preliminar'},{inline_data:{mime_type:'image/jpeg',data:'AQID'}}]}],generationConfig:{temperature:0.2,responseMimeType:'application/json'}};
+  const technical={contents:[{role:'user',parts:[{text:'prompt técnico'},{text:'E1: foto.jpg. Descripción asociada: sin descripción.'},{inline_data:{mime_type:'image/jpeg',data:'AA=='}}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:2000,thinkingConfig:{thinkingLevel:'low'}}};
+  assert.equal(validGeminiRequest(preliminary),true);
+  assert.equal(validGeminiRequest(technical),true);
+});
 
 test('rechaza un origen ajeno sin llamar al proveedor',async()=>{
   const oldFetch=globalThis.fetch;let calls=0;
