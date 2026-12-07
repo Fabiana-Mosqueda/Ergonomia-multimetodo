@@ -24,6 +24,10 @@ function escaparHTML(str = "") {
  * en un texto claro y legible por el usuario, garantizando que NUNCA devuelva "[object Object]".
  */
 export function extraerMensajeErrorLegible(payload = null, status = 0) {
+  if (status === 404) return "El servicio de IA no está disponible en esta versión.";
+  if (typeof payload === "string" && /^\s*</.test(payload)) {
+    return "El servicio de IA devolvió una respuesta inesperada. Probá más tarde.";
+  }
   const partes = [];
 
   function extraerTextoDeValor(val) {
@@ -439,12 +443,23 @@ export async function analizarFotografiaModoPreliminar({
     textoCrudo = typeof response.text === "function" ? await response.text() : "";
     payload = textoCrudo ? JSON.parse(textoCrudo) : null;
   } catch (_) {
-    payload = typeof response.json === "function" ? await response.json().catch(() => null) : null;
+    if (response.ok && /^\s*</.test(textoCrudo)) {
+      throw new Error("El servicio de IA devolvió una respuesta inesperada. Probá más tarde.");
+    }
+    payload = null;
+  }
+
+  if (response.status === 404) {
+    throw new Error("El servicio de IA no está disponible en esta versión.");
   }
 
   if (!response.ok) {
     const detalleLegible = extraerMensajeErrorLegible(payload || textoCrudo, response.status);
     throw new Error("El servicio de análisis visual no pudo procesar la imagen (" + detalleLegible + "). No se generaron recomendaciones automáticas.");
+  }
+
+  if (typeof payload !== "object" || payload === null || !String(response.headers?.get?.("content-type") || "application/json").includes("application/json")) {
+    throw new Error("El servicio de IA devolvió una respuesta inesperada. Probá más tarde.");
   }
 
   if (!payload && !textoCrudo) {

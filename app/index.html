@@ -49,6 +49,11 @@ small{color:#5d6975}
 .compact-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .compact-controls select{width:auto;max-width:100%;padding:5px 8px}
 .compact-review-details{margin:8px 0;padding:8px 10px;background:#f8fafc;border-radius:8px}
+.demo-banner{padding:10px 14px;margin:10px 0;border-radius:8px;background:#fef3c7;color:#78350f;font-weight:800}
+.pose-stage #poseDetectionCanvas{pointer-events:auto;touch-action:none;cursor:crosshair}
+.pose-angle-control{display:grid;grid-template-columns:minmax(150px,1fr) minmax(110px,150px) minmax(130px,190px);gap:8px;align-items:end;margin:7px 0;padding:9px;border:1px solid #dbe2ea;border-radius:8px;background:#fff}
+.pose-angle-control small{grid-column:1/-1}
+@media(max-width:600px){.pose-angle-control{grid-template-columns:1fr 1fr}.pose-angle-control>strong{grid-column:1/-1}}
 @media(max-width:600px){.wrap{padding:10px}.card{padding:12px}.direct-calc{padding:12px}.direct-calc-grid{grid-template-columns:1fr}}
 
 /* Modo compacto de trabajo: la arquitectura sigue completa, pero la UI muestra solo lo necesario. */
@@ -78,6 +83,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 <body>
 <header><div class="wrap"><div class="brand">Ergonomía Multimétodo</div><small>La IA propone · el algoritmo calcula · el profesional valida</small></div></header>
 <main class="wrap">
+<div id="demoBanner" class="demo-banner" hidden>CASO DEMO — datos ficticios</div>
 <section class="card">
 <h2>1. Caso y tarea</h2>
 <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button type="button" id="demoCaseBtn" class="primary" style="background:#1d4ed8;font-weight:750">⚡ Cargar caso demo (Auditoría completa)</button><button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button><input id="caseJsonInput" type="file" accept=".json,application/json" hidden><span id="caseJsonStatus" class="ai-status" role="status" aria-live="polite"></span></div>
@@ -96,7 +102,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 <label>Contexto</label><textarea id="contexto" rows="3" placeholder="Puesto, jornada, pausas, frecuencia, duración, organización..."></textarea>
 <div class="row" style="margin-top:10px">
   <button class="secondary" id="saveBtn" type="button">Guardar caso</button>
-  <button class="secondary" id="newCaseBtn" type="button">Reiniciar sin guardar</button>
+  <button class="secondary" id="newCaseBtn" type="button">Nuevo caso</button>
   <button class="secondary" id="exportPackageBtn" type="button">Exportar caso completo (.zip)</button>
 </div>
 <p><small>Los casos guardados quedan en IndexedDB de este navegador. Para recuperarlos si se borra el perfil o se cambia de equipo, descargá el paquete completo y guardalo fuera del navegador; no hay sincronización automática.</small></p>
@@ -419,7 +425,7 @@ import {REQUISITOS_METODO,datosConfirmadosPorMetodo,marcadoresREBAAplicabilidad,
 import {crearPosturaConfirmada,registrarSegmento,ESTADO_POSTURA} from './posturaConfirmada.js';
 import {crearExposicion,ESTADO_DATO_EXPOSICION} from './exposicion.js';
 import {detectarPose,resumirDeteccion,dibujarLandmarks,completarPosePorSimetria,MEDIAPIPE_VERSION,POSE_LANDMARK_NAMES,UMBRAL_VISIBILIDAD} from './modules/poseLandmarker.js';
-import {estimarAngulosPosturales,registrarEstimacionPostural,POSTURE_ESTIMATOR_ID,POSTURE_ESTIMATOR_VERSION} from './modules/postureEstimates.js';
+import {estimarAngulosPosturales,registrarEstimacionPostural,ajustarEstimacionPosturalManualmente,POSTURE_ESTIMATOR_ID,POSTURE_ESTIMATOR_VERSION} from './modules/postureEstimates.js';
 import {registrarEvaluacion, idEvaluacion, compararSnapshotsEvaluacion} from './modules/evaluaciones.js';
 import {crearAccionCorrectiva, actualizarAccionCorrectiva, ESTADOS_ACCION} from './accionCorrectiva.js';
 import {diagnosticarArchivosImportacion,combinarArchivosImportacion,normalizarCasoJSON} from './modules/caseImport.js';
@@ -430,7 +436,7 @@ import {advertenciasCercaniaCorte} from './modules/cortesAngulares.js';
 
 const state={id:crypto.randomUUID(),schemaVersion:'1.0',creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
-const sentidosDirectosPorDefecto={cuello:true,tronco:true};
+const sentidosDirectosPorDefecto={cuello:true,tronco:true,brazo:true};
 const estimacionPosePendiente=new Map();
 let paqueteImportacionPendiente=null;
 let rebaScopeEvidenceId=null;
@@ -877,6 +883,7 @@ async function registrarAccionCorrectivaDesdeUI(){
  }catch(error){alert('No se registró la acción: '+error.message)}
 }
 function render(){
+ $('demoBanner').hidden=state.esDemo!==true;
  for(const key of ['evidencias','observaciones','manifestaciones','dudas','factores','seguridad','datos','posturasConfirmadas','estimacionesPosturales','resultados','intentosNIOSH','accionesCorrectivas','vinculosSeguimiento','accionesOcultas','comparacionesOcultas','exposiciones','taskMatrix','medidas','seguimiento','corridasIA'])if(!Array.isArray(state[key]))state[key]=[];
  $('startAnalysisBtn').disabled=state.evidencias.length===0;
  $('startAnalysisBtn').style.opacity=state.evidencias.length===0?'0.55':'1';
@@ -1082,14 +1089,14 @@ function guardarResumenAplicabilidadDirecta(evidenciaId,angles,context){
 
 function confirmarEstimacionesPoseEnCaso(evidenciaId,registro,angles,context,fechaConfirmacion=new Date().toISOString()){
  const now=fechaConfirmacion;
- for(const estimate of registro.angulos||[]){estimate.estadoRevision='REVISION_CONFIRMADA_2D';estimate.revisadaEn=now;estimate.confirmadoPor='PROFESIONAL';estimate.fechaConfirmacion=now;}
+ for(const estimate of registro.angulos||[]){if(!estimate.ajustadaManualmente)estimate.estadoRevision='REVISION_CONFIRMADA_2D';estimate.revisadaEn=now;estimate.confirmadoPor='PROFESIONAL';estimate.fechaConfirmacion=now;if(estimate.ajustadaManualmente)estimate.origen='MEDICION_PROFESIONAL';}
  guardarResumenAplicabilidadDirecta(evidenciaId,angles,context);
  const posture=posturaParaEvidencia(evidenciaId);
  for(const estimate of registro.angulos||[]){
   const key=String(estimate?.key||'');
   const segment=key.includes('.cuello.')?'cuello':key.includes('.tronco.')?'tronco':key.includes('.ua.')?'brazo_superior':key.includes('.antebrazo.')?'antebrazo':key.includes('.muneca.')?'muneca':null;
   const side=key.includes('.izq.')?'izq':key.includes('.der.')?'der':null;
-  if(segment)registrarSegmento(posture,{segmento:segment,lado:side,angulo:estimate.valor,referencia:'POSE_LANDMARKER_2D',estado:ESTADO_POSTURA.CONFIRMADA,evidenciaId,medicion:{modo:'POSE_LANDMARKER_2D',metodoEstimacion:estimate.metodo,versionMetodo:estimate.versionMetodo,landmarks:estimate.landmarks,visibilidadMinima:estimate.visibilidadMinima,confirmadaEnCalculo:true},fuente:'OBSERVACION_CONFIRMADA'});
+  if(segment)registrarSegmento(posture,{segmento:segment,lado:side,angulo:estimate.valor,referencia:estimate.ajustadaManualmente?'MEDICION_PROFESIONAL':'POSE_LANDMARKER_2D',estado:ESTADO_POSTURA.CONFIRMADA,evidenciaId,medicion:estimate.ajustadaManualmente?{...estimate.medicion,evidenciaId,confirmadaEnCalculo:true}:{modo:'POSE_LANDMARKER_2D',metodoEstimacion:estimate.metodo,versionMetodo:estimate.versionMetodo,landmarks:estimate.landmarks,visibilidadMinima:estimate.visibilidadMinima,confirmadaEnCalculo:true},fuente:estimate.ajustadaManualmente?'MEDICION_PROFESIONAL':'OBSERVACION_CONFIRMADA'});
  }
  return posture;
 }
@@ -1102,6 +1109,20 @@ function estimacionesParaLados(registro,context){
   return !lado||lado===context.side;
  });
 }
+function conMedicionesManuales(registros,registro,evidenciaId){
+ return registros.map(dato=>{
+  const key=String(dato.variable||'').replace(/^reba\.cuello\./,'rula.cuello.').replace(/^reba\.tronco\./,'rula.tronco.').replace(/^reba\.brazoSuperior\./,'rula.ua.').replace(/^reba\.antebrazo\./,'rula.antebrazo.').replace(/^reba\.muneca\./,'rula.muneca.');
+  const estimate=(registro.angulos||[]).find(item=>item.key===key);if(!estimate?.ajustadaManualmente)return dato;
+  return {...dato,valor:Number(estimate.valor),origen:'MEDICION_PROFESIONAL',confirmado:true,supuesto:false,confirmadoPor:'PROFESIONAL',medicion:{...estimate.medicion,evidenciaId,landmarks:estimate.landmarks,valorAjustado:Number(estimate.valor),unidad:estimate.unidad,confirmadaEnCalculo:true}};
+ });
+}
+function registrarMedicionesManualesEnDatos(metodo,datos,registro,evidenciaId,ladoREBA='der'){
+ const rebaVariables={neckAngulo:'rula.cuello.angulo',trunkAngulo:'rula.tronco.angulo',upperArmAngulo:`rula.ua.${ladoREBA}.angulo`,lowerArmAngulo:`rula.antebrazo.${ladoREBA}.angulo`,wristAngulo:`rula.muneca.${ladoREBA}.angulo`};
+ for(const [variable,datum] of Object.entries(datos)){
+  const key=metodo==='RULA'?variable:rebaVariables[variable],estimate=(registro.angulos||[]).find(item=>item.key===key&&item.ajustadaManualmente);if(!estimate)continue;
+  Object.assign(datum,{valor:Number(estimate.valor),origen:'MEDICION_PROFESIONAL',confirmado:true,supuesto:false,confirmadoPor:'PROFESIONAL',medicion:{...estimate.medicion,evidenciaId,landmarks:estimate.landmarks,valorAjustado:Number(estimate.valor),unidad:estimate.unidad,confirmadaEnCalculo:true}});
+ }
+}
 
 async function calcularMetodoDirecto(metodo){
  const status=$('directCalcStatus'),evidenciaId=$('directEvidence')?.value||'',registro=(state.estimacionesPosturales||[]).find(item=>item.evidenciaId===evidenciaId&&(item.status??item.estado)==='DETECTED');
@@ -1111,7 +1132,7 @@ async function calcularMetodoDirecto(metodo){
   const fechaConfirmacion=new Date().toISOString();
   const context={side:$('directSide').value,armSense:$('directArmSense').value,neckSense:$('directNeckSense').value,trunkSense:$('directTrunkSense').value,legs:$('directLegs').value,activity:$('directActivity').value,force:$('directForce').value,coupling:$('directCoupling').value,loadKg:$('directRebaLoadKg')?.value||''};
   if(['side','armSense','neckSense','trunkSense','legs','activity','force','coupling'].some(key=>!context[key]))throw new Error('Elegí lado, sentidos posturales, apoyo de piernas, actividad, carga y agarre antes de calcular.');
-  const sentidosPorDefecto={cuello:sentidosDirectosPorDefecto.cuello,tronco:sentidosDirectosPorDefecto.tronco};
+  const sentidosPorDefecto={cuello:sentidosDirectosPorDefecto.cuello,tronco:sentidosDirectosPorDefecto.tronco,brazo:sentidosDirectosPorDefecto.brazo};
   const advertenciaSentido='La foto no permite saber el sentido; confirmalo mirando la imagen.';
   const advertenciasSentidos=Object.values(sentidosPorDefecto).some(Boolean)?[advertenciaSentido]:[];
   const angles=Object.fromEntries((registro.angulos||[]).map(item=>[item.key,item]));
@@ -1122,10 +1143,11 @@ async function calcularMetodoDirecto(metodo){
   if(metodo==='RULA'){
    const direct=crearEntradaRULADirecta(angles,context);entrada=direct.entrada;resultado=calcularRULA(entrada);resultado={...resultado,advertencias:[...resultado.advertencias,...direct.advertencias,...advertenciasCortes,...advertenciasSentidos]};
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
-   const angleRecords=datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion,sentidosPorDefecto});
+   const angleRecords=conMedicionesManuales(datosObservacionalesDirectos('RULA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion,sentidosPorDefecto}),registro,evidenciaId);
    const datosParaMotor=direct.observaciones;
    const elegidos=new Set(['rula.ua.izq.sentido','rula.ua.der.sentido','rula.piernas','rula.actividad.estatica','rula.actividad.repetitiva','rula.fuerza']);
-   const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>{const sentidoDefault=key==='rula.cuello.sentido'&&sentidosPorDefecto.cuello||key==='rula.tronco.sentido'&&sentidosPorDefecto.tronco;const origen=key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':sentidoDefault?'SUPUESTO_NEUTRO':elegidos.has(key)||key==='rula.cuello.sentido'||key==='rula.tronco.sentido'?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'RULA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   const datosObservacionales=Object.fromEntries(Object.entries(datosParaMotor).map(([key,valor])=>{const sentidoDefault=key==='rula.cuello.sentido'&&sentidosPorDefecto.cuello||key==='rula.tronco.sentido'&&sentidosPorDefecto.tronco||key.endsWith('.sentido')&&key.includes('.ua.')&&sentidosPorDefecto.brazo;const origen=key.endsWith('.angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':sentidoDefault?'SUPUESTO_NEUTRO':elegidos.has(key)||key==='rula.cuello.sentido'||key==='rula.tronco.sentido'?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'RULA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   registrarMedicionesManualesEnDatos('RULA',datosObservacionales,registro,evidenciaId);
    const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
    metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,sentidosPorDefecto,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoDuplicadoPorEvaluacionIndividual:direct.ladoDuplicado,supuestos,supuestosMetodo:['Cuello y tronco sin rotación ni inclinación lateral.','Sin elevación/abducción ni apoyo del brazo; antebrazo neutro; muñeca sin desviación ni giro extremo.',...(Object.values(sentidosPorDefecto).some(Boolean)?['Se mantuvo Flexión como valor por defecto para el sentido del cuello y/o tronco.']:[]),...(context.force==='LT2'&&context.activity!=='OCASIONAL'?['RULA conserva <2KG_INTERMITENTE porque no define <2 kg estático/repetitivo.']:[])]};
    const check=document.querySelector('.metodo[value="RULA"]');if(check&&!check.checked)check.click();
@@ -1134,9 +1156,10 @@ async function calcularMetodoDirecto(metodo){
   }else{
    const direct=calcularREBADirecto(angles,context);entrada=direct.entrada;resultado={...direct.resultado,advertencias:[...direct.resultado.advertencias,...advertenciasCortes,...advertenciasSentidos]};
    const posture=confirmarEstimacionesPoseEnCaso(evidenciaId,registroUsado,angles,context,fechaConfirmacion);
-   const angleRecords=datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion,sentidosPorDefecto});
+   const angleRecords=conMedicionesManuales(datosObservacionalesDirectos('REBA',angles,context,evidenciaId,resultado,{revisadaPorProfesional:true,fechaConfirmacion,sentidosPorDefecto}),registro,evidenciaId);
    const elegidos=new Set(['upperArmSentido','legsApoyo','cargaKg','acoplamiento','actividad']);
-   const datosObservacionales=Object.fromEntries(Object.entries(entrada).filter(([key])=>key!=='cargaKgAsumida').map(([key,valor])=>{const assumed=key==='cargaKg'&&direct.advertencias.length>0;const sentidoDefault=key==='neckSentido'&&sentidosPorDefecto.cuello||key==='trunkSentido'&&sentidosPorDefecto.tronco;const origen=key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':assumed||sentidoDefault?'SUPUESTO_NEUTRO':elegidos.has(key)||key==='neckSentido'||key==='trunkSentido'?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'REBA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   const datosObservacionales=Object.fromEntries(Object.entries(entrada).filter(([key])=>key!=='cargaKgAsumida').map(([key,valor])=>{const assumed=key==='cargaKg'&&direct.advertencias.length>0;const sentidoDefault=key==='neckSentido'&&sentidosPorDefecto.cuello||key==='trunkSentido'&&sentidosPorDefecto.tronco||key==='upperArmSentido'&&sentidosPorDefecto.brazo;const origen=key.toLowerCase().includes('angulo')?'ESTIMACION_2D_USADA_EN_EVALUACION':assumed||sentidoDefault?'SUPUESTO_NEUTRO':elegidos.has(key)||key==='neckSentido'||key==='trunkSentido'?'OBSERVACION_CONFIRMADA':'SUPUESTO_NEUTRO',supuesto=origen==='SUPUESTO_NEUTRO';return [key,{valor,metodo:'REBA',origen,confirmado:!supuesto,supuesto,fecha:fechaConfirmacion,...(!supuesto?{confirmadoPor:'PROFESIONAL',fechaConfirmacion}:{}),evidencias:[evidenciaId]}]}));
+   registrarMedicionesManualesEnDatos('REBA',datosObservacionales,registro,evidenciaId,direct.lado);
    const supuestos=Object.entries(datosObservacionales).filter(([,dato])=>dato.supuesto).map(([variable,dato])=>({variable,valor:dato.valor,origen:dato.origen,confirmado:false,supuesto:true}));
    metadata={evidenciaId,evidenciaIds:[evidenciaId],posturaId:posture.id,posturasSnapshot:[JSON.parse(JSON.stringify(posture))],datosObservacionales,datosCapturados:angleRecords,condicionesDirectas:context,sentidosPorDefecto,angulos2D:registroUsado.angulos,advertenciasMetodo:resultado.advertencias,ladosEvaluados:direct.ladosEvaluados,ladoPuntuado:direct.lado,supuestos,supuestosMetodo:['Cuello y tronco sin rotación ni inclinación lateral.',...(Object.values(sentidosPorDefecto).some(Boolean)?['Se mantuvo Flexión como valor por defecto para el sentido del cuello y/o tronco.']:[]),'Sin flexión de piernas, desviación de muñeca ni cambios rápidos; carga sin sacudida.',...(direct.advertencias.length?['La categoría 2–10 kg usa 6 kg como valor representativo; si la masa real es menor a 5 kg, el puntaje puede quedar sobreestimado.']:[])]};
    const check=document.querySelector('.metodo[value="REBA"]');if(check&&!check.checked)check.click();
@@ -1150,11 +1173,34 @@ async function calcularMetodoDirecto(metodo){
  }catch(error){if(status)status.textContent='No se pudo calcular: '+(error.message||String(error));}
 }
 
-let poseResultUI=null,poseRequestSequence=0,poseActiveEvidenceId=null;
+let poseResultUI=null,poseRequestSequence=0,poseActiveEvidenceId=null,poseAngleHandles=[],poseActiveAngleHandle=null;
 function mensajeEstadoPose(registro){
  if(registro?.status==='NO_PERSON')return 'No se detectó ninguna persona en esta fotografía. Probá con una imagen donde la postura y el cuerpo sean visibles.';
  if(registro?.status==='INSUFFICIENT')return 'Se detectó una posible persona, pero no hay puntos suficientemente visibles para una superposición interpretable. '+(registro.landmarks?.length||0)+' puntos superan el umbral visual; se requieren al menos 8 y 3 de 4 referencias de hombros/caderas.';
  return 'Pose detectada: '+(registro?.landmarks?.length||0)+' puntos visibles. Los ángulos derivados son estimaciones geométricas 2D y requieren validación profesional.';
+}
+function verticeTransportadorPostura(key,points){
+ const midpoint=(left,right)=>points.has(left)&&points.has(right)?{x:(points.get(left).x+points.get(right).x)/2,y:(points.get(left).y+points.get(right).y)/2}:null;
+ const side=String(key).includes('.izq.')?'izq':'der';
+ if(key==='rula.cuello.angulo')return midpoint(11,12);
+ if(key==='rula.tronco.angulo')return midpoint(23,24);
+ if(key.startsWith('rula.ua.'))return points.get(side==='izq'?11:12)||null;
+ if(key.startsWith('rula.antebrazo.'))return points.get(side==='izq'?13:14)||null;
+ if(key.startsWith('rula.muneca.'))return points.get(side==='izq'?15:16)||null;
+ return null;
+}
+function dibujarTransportadoresPostura(registro){
+ const canvas=$('poseDetectionCanvas');if(!canvas||!registro||!Array.isArray(registro.landmarks))return;
+ const ctx=canvas.getContext('2d'),points=new Map(registro.landmarks.map(point=>[point.index,point]));poseAngleHandles=[];
+ const radius=Math.max(26,Math.min(canvas.width,canvas.height)*.052);
+ for(const estimate of registro.angulos||[]){
+  const vertex=verticeTransportadorPostura(estimate.key,points);if(!vertex||!Number.isFinite(Number(estimate.valor)))continue;
+  const cx=vertex.x*canvas.width,cy=vertex.y*canvas.height,degrees=Number(estimate.valor),theta=degrees*Math.PI/180,hx=cx+radius*Math.cos(theta),hy=cy-radius*Math.sin(theta);
+  ctx.beginPath();ctx.arc(cx,cy,radius,-Math.PI,0);ctx.strokeStyle=estimate.ajustadaManualmente?'#7c3aed':'#f97316';ctx.lineWidth=Math.max(2,canvas.width/500);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(hx,hy);ctx.stroke();ctx.beginPath();ctx.arc(hx,hy,Math.max(8,canvas.width/110),0,Math.PI*2);ctx.fillStyle=estimate.ajustadaManualmente?'#7c3aed':'#f97316';ctx.fill();
+  ctx.font=`bold ${Math.max(12,canvas.width/55)}px system-ui`;ctx.lineWidth=4;ctx.strokeStyle='#fff';const label=`${degrees.toFixed(1)}°`;ctx.strokeText(label,cx+radius+3,cy-3);ctx.fillStyle='#111827';ctx.fillText(label,cx+radius+3,cy-3);
+  poseAngleHandles.push({key:estimate.key,cx,cy,hx,hy});
+ }
 }
 function dibujarPoseGuardada(evidence,registro){
  if(!evidence?.previewUrl||!Array.isArray(registro?.landmarks)||!registro.landmarks.length)return;
@@ -1162,11 +1208,24 @@ function dibujarPoseGuardada(evidence,registro){
  const draw=()=>{
   if($('poseEvidenceSelect').value!==evidence.id||!image.naturalWidth)return;
   const canvas=$('poseDetectionCanvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
-  dibujarLandmarks(canvas,registro.landmarks);
+  dibujarLandmarks(canvas,registro.landmarks);dibujarTransportadoresPostura(registro);
  };
  if(image.src===evidence.previewUrl&&image.complete&&image.naturalWidth)draw();
  else{image.onload=draw;image.src=evidence.previewUrl}
 }
+function actualizarAnguloPoseManual(evidenciaId,key,value,{guardar=false,sincronizarControl=true}={}){
+ const registro=(state.estimacionesPosturales||[]).find(item=>item.evidenciaId===evidenciaId),estimate=registro?.angulos?.find(item=>item.key===key);if(!estimate)return;
+ if(String(value).trim()==='')return;
+ try{ajustarEstimacionPosturalManualmente(estimate,value)}catch(_){return}
+ if(sincronizarControl)document.querySelectorAll('[data-pose-angle-editor]').forEach(input=>{if(input.dataset.poseAngleEditor===key)input.value=Number(estimate.valor).toFixed(1)});
+ const status=document.querySelector(`[data-pose-angle-status="${CSS.escape(key)}"]`);if(status)status.textContent='Medición del profesional; valor estimado original: '+Number(estimate.valorEstimadoOriginal).toFixed(1)+'°.';
+ dibujarTransportadoresPostura(registro);
+ if(guardar)guardarBorradorAhora().then(saved=>{if(!saved)$('poseDetectionStatus').textContent+=' El ajuste está visible, pero no se confirmó su guardado local.'});
+}
+function puntoTransportadorPose(event){const canvas=$('poseDetectionCanvas'),rect=canvas.getBoundingClientRect();return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};}
+function iniciarTransportadorPose(event){const p=puntoTransportadorPose(event),threshold=Math.max(18,$('poseDetectionCanvas').width*.016);let selected=null,distance=threshold;for(const handle of poseAngleHandles){const delta=Math.hypot(handle.hx-p.x,handle.hy-p.y);if(delta<distance){distance=delta;selected=handle;}}if(selected){poseActiveAngleHandle=selected.key;$('poseDetectionCanvas').setPointerCapture(event.pointerId);event.preventDefault();}}
+function moverTransportadorPose(event){if(!poseActiveAngleHandle)return;const handle=poseAngleHandles.find(item=>item.key===poseActiveAngleHandle);if(!handle)return;const point=puntoTransportadorPose(event),degrees=Math.max(0,Math.min(180,Math.atan2(handle.cy-point.y,point.x-handle.cx)*180/Math.PI));actualizarAnguloPoseManual($('poseEvidenceSelect').value,poseActiveAngleHandle,degrees);}
+function terminarTransportadorPose(){if(poseActiveAngleHandle){const key=poseActiveAngleHandle;poseActiveAngleHandle=null;actualizarAnguloPoseManual($('poseEvidenceSelect').value,key,(state.estimacionesPosturales.find(item=>item.evidenciaId===$('poseEvidenceSelect').value)?.angulos||[]).find(item=>item.key===key)?.valor,{guardar:true});}}
 const pose3DAngulos={yaw:0,pitch:.15,drag:null};
 function colorSegmento3D(segmento,registro){
  const keys={Tronco:key=>String(key||'').includes('.tronco.'),Cuello:key=>String(key||'').includes('.cuello.'),Brazo:key=>String(key||'').includes('.ua.')||String(key||'').includes('brazoSuperior'),Antebrazo:key=>String(key||'').includes('.antebrazo.'),Muñeca:key=>String(key||'').includes('.muneca.')};
@@ -1204,6 +1263,13 @@ function conectarVisorPose3D(registro){
  canvas.onpointerup=canvas.onpointercancel=()=>{pose3DAngulos.drag=null};
  canvas.parentElement?.querySelectorAll('[data-pose3d-view]').forEach(button=>button.onclick=()=>{const view=button.dataset.pose3dView,views={front:[0,0],profile:[Math.PI/2,0],top:[0,-Math.PI/2],iso:[Math.PI/4,.55]};[pose3DAngulos.yaw,pose3DAngulos.pitch]=views[view]||views.iso;dibujarVisorPose3D(registro)});
 }
+function controlEstimacionPose(estimate){
+ const key=String(estimate.key||''),group=key.includes('.cuello.')?'cuello':key.includes('.tronco.')?'tronco':key.includes('.ua.')?'brazo':null;
+ const angleLabel=estimate.ajustadaManualmente?'Medición del profesional':'Estimación geométrica 2D';
+ const angleId='pose-angle-'+key.replace(/[^a-zA-Z0-9_-]/g,'-');
+ const direction=group?(()=>{const directId=group==='cuello'?'directNeckSense':group==='tronco'?'directTrunkSense':'directArmSense',value=$(directId)?.value||'FLEXION';return '<div><label for="pose-sense-'+group+'-'+angleId+'">Sentido</label><select id="pose-sense-'+group+'-'+angleId+'" data-pose-direction="'+group+'"><option value="FLEXION"'+(value==='FLEXION'?' selected':'')+'>Flexión</option><option value="EXTENSION"'+(value==='EXTENSION'?' selected':'')+'>Extensión</option></select><small data-pose-sense-notice="'+group+'" '+(sentidosDirectosPorDefecto[group]?'':'hidden')+'>La foto no permite saber el sentido; confirmalo mirando la imagen.</small></div>'})():'';
+ return '<div class="pose-angle-control"><strong>'+escaparHTML(estimate.label||key)+'</strong><div><label for="'+angleId+'">Ángulo (°)</label><input id="'+angleId+'" data-pose-angle-editor="'+escaparHTML(key)+'" type="number" min="0" max="180" step="0.1" value="'+Number(estimate.valor).toFixed(1)+'"></div>'+direction+'<small data-pose-angle-status="'+escaparHTML(key)+'">'+angleLabel+(estimate.ajustadaManualmente?' · valor estimado original '+Number(estimate.valorEstimadoOriginal).toFixed(1)+'°':' · arrastrá el transportador para ajustar')+'</small></div>';
+}
 function renderEstimacionesPose(registro){
  const box=$('poseEstimatesList');if(!box)return;
  if(!registro){box.innerHTML='';return}
@@ -1237,11 +1303,13 @@ function renderEstimacionesPose(registro){
   ? (faltantes.length?'<details><summary>Puntos no detectados o bajo el umbral ('+faltantes.length+')</summary><ul>'+faltantes.map(point=>'<li>'+escaparHTML((POSE_LANDMARK_NAMES[point.index]||point.nombre||('punto '+point.index)).replace(/_/g,' ').replace(/^./,letter=>letter.toUpperCase()))+' — '+(point.estado==='BAJO_UMBRAL'?'visibilidad '+(point.visibilidad===null?'no disponible':Math.round(point.visibilidad*100)+'%')+'; umbral '+Math.round(UMBRAL_VISIBILIDAD*100)+'%':'sin coordenadas válidas')+'</li>').join('')+'</ul></details>':'<small>Los 33 puntos tuvieron coordenadas y visibilidad igual o superior al umbral de '+Math.round(UMBRAL_VISIBILIDAD*100)+'%.</small>')
   : '<small>Este registro anterior no conserva el detalle de puntos bajo el umbral; volvé a ejecutar la detección para obtenerlo.</small>';
  box.innerHTML='<div class="item"><b>Estimaciones locales asociadas a esta evidencia</b><br><small>'+escaparHTML(registro.modelo||'MediaPipe Pose Landmarker')+' · '+escaparHTML(registro.detectadoEn||'fecha no registrada')+' · estado '+escaparHTML(status)+'</small>'+botonTodos+
-  (hayLandmarks3D?'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'+silueta+visor3D+(items?'<ul style="list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;flex:1">'+items+'</ul>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'</div>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'<details><summary>Ver detalle técnico geométrico</summary>'+puntos+'<ul>'+angulos.map(item=>'<li>'+escaparHTML(item.label)+': referencia geométrica '+escaparHTML(item.referenciaGeometrica||'no registrada')+'; '+escaparHTML(item.metodo||'')+' v'+escaparHTML(item.versionMetodo||'')+'; '+escaparHTML(item.interpretacion||'')+'</li>').join('')+'</ul></details>'+ 
+  (hayLandmarks3D?'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'+silueta+visor3D+(items?'<ul style="list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;flex:1">'+items+'</ul>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'</div>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'<h4>Transportadores y ángulos revisables</h4><p><small>Arrastrá el punto naranja en la imagen o editá los grados. Un ajuste manual queda registrado como medición del profesional.</small></p>'+angulos.map(controlEstimacionPose).join('')+'<details><summary>Ver detalle técnico geométrico</summary>'+puntos+'<ul>'+angulos.map(item=>'<li>'+escaparHTML(item.label)+': referencia geométrica '+escaparHTML(item.referenciaGeometrica||'no registrada')+'; '+escaparHTML(item.metodo||'')+' v'+escaparHTML(item.versionMetodo||'')+'; '+escaparHTML(item.interpretacion||'')+'</li>').join('')+'</ul></details>'+
   '<small>Son ángulos 2D aproximados, no mediciones. La revisión profesional registra el segmento y precarga el ángulo observacional en RULA y REBA; los modificadores no visibles siguen requiriendo confirmación. No genera una puntuación. La visibilidad es una salida del modelo, no una probabilidad de exactitud clínica.</small></div>';
  conectarVisorPose3D(registro);
  const checkboxRevision=box.querySelector('[data-review-estimates-confirmation]');
  const botonRevision=box.querySelector('[data-review-all-pose-estimates]');
+ box.querySelectorAll('[data-pose-angle-editor]').forEach(input=>{input.addEventListener('input',()=>{if(input.value!=='')actualizarAnguloPoseManual(registro.evidenciaId,input.dataset.poseAngleEditor,input.value,{sincronizarControl:false})});input.addEventListener('change',()=>actualizarAnguloPoseManual(registro.evidenciaId,input.dataset.poseAngleEditor,input.value,{guardar:true}))});
+ box.querySelectorAll('[data-pose-direction]').forEach(select=>select.addEventListener('change',()=>{const group=select.dataset.poseDirection,directId=group==='cuello'?'directNeckSense':group==='tronco'?'directTrunkSense':'directArmSense';$(directId).value=select.value;sentidosDirectosPorDefecto[group]=false;box.querySelectorAll('[data-pose-direction="'+group+'"]').forEach(sibling=>{sibling.value=select.value});box.querySelectorAll('[data-pose-sense-notice="'+group+'"]').forEach(notice=>notice.hidden=true)}));
  checkboxRevision?.addEventListener('change',()=>{if(botonRevision)botonRevision.disabled=!checkboxRevision.checked});
  botonRevision?.addEventListener('click',()=>confirmarTodasEstimacionesPose(registro.evidenciaId));
 }
@@ -1261,15 +1329,15 @@ async function confirmarRevisionEstimacionPose(evidenciaId,key){
  const registro=(state.estimacionesPosturales||[]).find(item=>item.evidenciaId===evidenciaId&&(item.status??item.estado)==='DETECTED');
  const estimacion=registro?.angulos?.find(item=>item.key===key);
  if(!estimacion)return;
- estimacion.estadoRevision='REVISION_CONFIRMADA_2D';
+ estimacion.estadoRevision=estimacion.ajustadaManualmente?'AJUSTADA_MANUALMENTE':'REVISION_CONFIRMADA_2D';
  const fechaConfirmacion=new Date().toISOString();
  estimacion.revisadaEn=fechaConfirmacion;estimacion.confirmadoPor='PROFESIONAL';estimacion.fechaConfirmacion=fechaConfirmacion;
  const registrarAngulo=(metodo,variable)=>{
   const req=(REQUISITOS_METODO[metodo]||[]).find(item=>item.key===variable&&item.type==='angle');
   if(!req)return;
   const postura=posturaParaEvidencia(evidenciaId);
-  const medicion={modo:'POSE_LANDMARKER_2D',metodoEstimacion:estimacion.metodo,versionMetodo:estimacion.versionMetodo,angulo:Number(estimacion.valor),unidad:estimacion.unidad,evidenciaId,landmarks:estimacion.landmarks,visibilidadMinima:estimacion.visibilidadMinima,interpretacion:estimacion.interpretacion,confirmadaDesdeEstimacion:true};
-  const dato={id:crypto.randomUUID(),metodo,variable,nombre:req.label,valor:Number(estimacion.valor),unidad:req.unit,origen:'OBSERVACION_CONFIRMADA',evidencias:[evidenciaId],posturaId:postura?.id||null,medicion,confirmado:true,fecha:fechaConfirmacion,fechaConfirmacion,confirmadoPor:'PROFESIONAL'};
+  const medicion=estimacion.ajustadaManualmente?{...estimacion.medicion,modo:'AJUSTE_MANUAL_TRANSPORTADOR',valorAjustado:Number(estimacion.valor),unidad:estimacion.unidad,evidenciaId,landmarks:estimacion.landmarks,confirmadaDesdeEstimacion:true}:{modo:'POSE_LANDMARKER_2D',metodoEstimacion:estimacion.metodo,versionMetodo:estimacion.versionMetodo,angulo:Number(estimacion.valor),unidad:estimacion.unidad,evidenciaId,landmarks:estimacion.landmarks,visibilidadMinima:estimacion.visibilidadMinima,interpretacion:estimacion.interpretacion,confirmadaDesdeEstimacion:true};
+  const dato={id:crypto.randomUUID(),metodo,variable,nombre:req.label,valor:Number(estimacion.valor),unidad:req.unit,origen:estimacion.ajustadaManualmente?'MEDICION_PROFESIONAL':'OBSERVACION_CONFIRMADA',evidencias:[evidenciaId],posturaId:postura?.id||null,medicion,confirmado:true,fecha:fechaConfirmacion,fechaConfirmacion,confirmadoPor:'PROFESIONAL'};
   const existente=state.datos.find(item=>item.metodo===metodo&&item.variable===variable&&Array.isArray(item.evidencias)&&item.evidencias.includes(evidenciaId));
   if(existente)Object.assign(existente,dato,{id:existente.id});else state.datos.push(dato);
   posturaParaDato({key:variable,valor:estimacion.valor,dato,req});
@@ -1306,8 +1374,9 @@ async function detectarPoseAutomaticamente(evidenciaIds=[]){
   if(typeof ejecutar==='function')await ejecutar();
  }
 }
-function limpiarResultadoPose(){poseRequestSequence++;poseActiveEvidenceId=null;poseResultUI=null;$('poseDetectionStage').hidden=true;$('poseDetectionCanvas').getContext('2d').clearRect(0,0,$('poseDetectionCanvas').width,$('poseDetectionCanvas').height);$('runPoseDetectionBtn').disabled=!state.evidencias.some(e=>e.id===$('poseEvidenceSelect').value&&e.mime?.startsWith('image/')&&e.previewUrl);renderPoseEvidence()}
+function limpiarResultadoPose(){poseRequestSequence++;poseActiveEvidenceId=null;poseResultUI=null;poseAngleHandles=[];poseActiveAngleHandle=null;$('poseDetectionStage').hidden=true;$('poseDetectionCanvas').getContext('2d').clearRect(0,0,$('poseDetectionCanvas').width,$('poseDetectionCanvas').height);$('runPoseDetectionBtn').disabled=!state.evidencias.some(e=>e.id===$('poseEvidenceSelect').value&&e.mime?.startsWith('image/')&&e.previewUrl);renderPoseEvidence()}
 $('poseEvidenceSelect').onchange=limpiarResultadoPose;
+const poseAngleCanvas=$('poseDetectionCanvas');poseAngleCanvas.addEventListener('pointerdown',iniciarTransportadorPose);poseAngleCanvas.addEventListener('pointermove',moverTransportadorPose);poseAngleCanvas.addEventListener('pointerup',terminarTransportadorPose);poseAngleCanvas.addEventListener('pointercancel',terminarTransportadorPose);
 $('runPoseDetectionBtn').onclick=async()=>{
  const evidence=state.evidencias.find(e=>e.id===$('poseEvidenceSelect').value&&e.mime?.startsWith('image/')&&e.previewUrl);
  if(!evidence){$('poseDetectionStatus').textContent='No hay una fotografía válida seleccionada.';return}
@@ -1511,10 +1580,22 @@ async function reiniciarSinGuardar(){
   location.reload();
  }catch(error){autosaveEnabled=true;estadoPersistencia(mensajeErrorPersistencia(error)+' No se reinició el caso.')}
 }
+function separarCasoDemoParaFotoNueva(){
+ if(state.esDemo!==true)return false;
+ for(const evidence of state.evidencias||[])if(String(evidence.previewUrl||'').startsWith('blob:'))URL.revokeObjectURL(evidence.previewUrl);
+ const empty=estadoVacioParaImportacion();empty.id=crypto.randomUUID();empty.esDemo=false;empty.schemaVersion='1.0';empty.creadoEn=new Date().toISOString();empty.actualizadoEn=empty.creadoEn;
+ for(const key of Object.keys(state))delete state[key];Object.assign(state,empty);
+ aiImageCache=new Map();rebaScopeEvidenceId=null;rulaScopeEvidenceId=null;poseResultUI=null;poseActiveEvidenceId=null;
+ sentidosDirectosPorDefecto.cuello=true;sentidosDirectosPorDefecto.tronco=true;sentidosDirectosPorDefecto.brazo=true;$('directNeckSense').value='FLEXION';$('directTrunkSense').value='FLEXION';$('directArmSense').value='FLEXION';$('directReview2dAssumptions').checked=false;
+ $('evDesc').value='';$('aiStatus').textContent='';$('caseJsonStatus').textContent='';$('directCalcStatus').textContent='';$('evidenceImportStatus').textContent='';$('casePackageStatus').textContent='';$('caseImportStatus').textContent='';
+ cargarCamposCasoEnFormulario();render();return true;
+}
 async function addEvidence(){
- const d=$('evDesc').value.trim();
+ let d=$('evDesc').value.trim();
  const files=Array.from($('evFile').files);
  if(!files.length){alert('Primero seleccioná al menos una foto, video o archivo.');return}
+ const casoDemoSeparado=state.esDemo===true&&separarCasoDemoParaFotoNueva();
+ if(casoDemoSeparado)d='';
   const fallidos=[],nuevasFotos=[];
   for(const file of files){
     const nombreNormalizado=String(file.name||'').trim().toLocaleLowerCase();
@@ -1551,14 +1632,14 @@ async function addEvidence(){
   }
  $('evDesc').value='';
  $('evFile').value='';
-  $('evidenceImportStatus').textContent=fallidos.length ? 'No se pudieron preparar '+fallidos.length+' archivo(s): '+fallidos.join(' | ')+'. Las demás evidencias se conservaron.' : 'Evidencias agregadas.';
+  $('evidenceImportStatus').textContent=fallidos.length ? 'No se pudieron preparar '+fallidos.length+' archivo(s): '+fallidos.join(' | ')+'. Las demás evidencias se conservaron.' : casoDemoSeparado?'Se inició un caso nuevo vacío; la foto se agregó sin mezclarla con el demo.':'Evidencias agregadas.';
  render();
   clearTimeout(autosaveTimer);autosaveTimer=null;
-  try{await encolarGuardadoBorrador();if(!fallidos.length)$('evidenceImportStatus').textContent='Evidencias agregadas y borrador local confirmado.';await detectarPoseAutomaticamente(nuevasFotos)}
+  try{await encolarGuardadoBorrador();if(!fallidos.length)$('evidenceImportStatus').textContent=casoDemoSeparado?'Se inició un caso nuevo vacío; la foto se agregó sin mezclarla con el demo y el borrador quedó guardado.':'Evidencias agregadas y borrador local confirmado.';await detectarPoseAutomaticamente(nuevasFotos)}
   catch(error){$('evidenceImportStatus').textContent='Evidencias agregadas en esta sesión, pero no se confirmó el guardado local: '+mensajeErrorPersistencia(error)}
 }
 function estadoVacioParaImportacion(){
- return {...state,id:'',creadoEn:'',actualizadoEn:'',caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[]};
+ return {...state,id:'',creadoEn:'',actualizadoEn:'',caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',esDemo:false,evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[],corridasIA:[]};
 }
 async function importarCasoDesdeArchivos(){
  const files=archivosSeleccionadosImportacion(),status=$('caseImportStatus');
@@ -1750,11 +1831,13 @@ async function llamarGemini(body){
       signal:controller.signal
     });
     if(!resp.ok){
-      const texto=await resp.text();
-      let detalle=texto;
-      try{const j=JSON.parse(texto);detalle=j.error?.message||texto}catch(_){}
-      throw new Error('Servidor IA HTTP '+resp.status+': '+detalle);
+      if(resp.status===404) throw new Error('El servicio de IA no está disponible en esta versión.');
+      if(resp.status===429)throw new Error('El servicio de IA alcanzó su límite temporal. Probá más tarde.');
+      if(resp.status===413)throw new Error('La imagen supera el tamaño permitido. Elegí una imagen más liviana.');
+      throw new Error('El servicio de IA no pudo procesar la solicitud. Probá más tarde.');
     }
+    const tipo=(resp.headers?.get?.('content-type')||'').toLowerCase();
+    if(tipo&&!tipo.includes('application/json')) throw new Error('El servicio de IA devolvió una respuesta inesperada. Probá más tarde.');
     return resp;
   }catch(err){
     if(err.name==='AbortError') throw new Error('El servidor IA tardó más de 65 segundos en responder.');
@@ -1793,7 +1876,7 @@ async function probarGemini(){
    const raw=parts.map(p=>p?.text||'').join('').trim()||'';
    $('aiStatus').textContent=raw?'Conexión segura OK con Gemini.':'Gemini respondió, pero sin contenido de texto.';
  }catch(err){
-   $('aiStatus').textContent='No se pudo conectar: '+err.message;
+   const message=String(err?.message||'');$('aiStatus').textContent='No se pudo conectar: '+(message.includes('El servicio de IA no está disponible en esta versión.')?'El servicio de IA no está disponible en esta versión.':/Unexpected token|JSON|<!doctype|<html/i.test(message)?'El servicio de IA devolvió una respuesta inesperada. Probá más tarde.':message.slice(0,180)||'Probá más tarde.');
  }
 }
 async function analizarConIA(){
@@ -1871,7 +1954,7 @@ Respondé SOLO JSON con esta estructura:
    render();
    (()=>{const destino=[...document.querySelectorAll('section.guided-analysis')].find(s=>String(s.querySelector('h2')?.textContent||'').includes('Validación profesional')); destino?.scrollIntoView({behavior:'smooth',block:'start'});})();
  }catch(err){
-   $('aiStatus').textContent='No se pudo analizar: '+err.message;
+   const message=String(err?.message||'');$('aiStatus').textContent='No se pudo analizar: '+(message.includes('El servicio de IA no está disponible en esta versión.')?'El servicio de IA no está disponible en esta versión.':/Unexpected token|JSON|<!doctype|<html/i.test(message)?'El servicio de IA devolvió una respuesta inesperada. Probá más tarde.':message.slice(0,180)||'Probá más tarde.');
  }
 }
 $('testGeminiBtn').onclick=probarGemini;
@@ -2073,6 +2156,7 @@ $('directCalcRula').onclick=()=>calcularMetodoDirecto('RULA');
 $('directCalcReba').onclick=()=>calcularMetodoDirecto('REBA');
 $('directNeckSense').addEventListener('change',()=>{sentidosDirectosPorDefecto.cuello=false;});
 $('directTrunkSense').addEventListener('change',()=>{sentidosDirectosPorDefecto.tronco=false;});
+$('directArmSense').addEventListener('change',()=>{sentidosDirectosPorDefecto.brazo=false;});
 $('addDirectNioshSubtask').onclick=()=>{
  const host=$('directNioshSubtasks'),number=host.querySelectorAll('[data-niosh-task]').length+2;
  const card=document.createElement('div');card.className='ai-box';card.dataset.nioshTask='true';
@@ -2843,7 +2927,14 @@ import {
       renderizarResultadosPreliminares();
     } catch (err) {
       procBox.hidden = true;
-      const detalleLimpio = extraerMensajeErrorLegible(err?.message || err);
+      const mensajeIA = String(err?.message || '');
+      const detalleLimpio = mensajeIA.includes('El servicio de IA no está disponible en esta versión.')
+        ? 'El servicio de IA no está disponible en esta versión.'
+        : mensajeIA.includes('429')
+          ? 'El servicio de IA alcanzó su límite temporal. Probá más tarde.'
+          : /respuesta inesperada/i.test(mensajeIA)
+            ? 'El servicio de IA devolvió una respuesta inesperada. Probá más tarde.'
+            : 'No se pudo completar el análisis de la imagen. Probá más tarde o continuá manualmente.';
       errBox.innerHTML = `
           <div><strong>⚠ ${escaparHTML(detalleLimpio)}</strong></div>
         <div style="margin-top:6px;font-size:12.5px">La fotografía y los datos ingresados se conservaron. Podés presionar <b>"Reintentar análisis"</b> o continuar manualmente.</div>

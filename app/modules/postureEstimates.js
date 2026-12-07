@@ -6,6 +6,18 @@
 export const POSTURE_ESTIMATOR_ID = 'MEDIAPIPE_POSE_2D_GEOMETRY';
 export const POSTURE_ESTIMATOR_VERSION = '1.1';
 
+export function ajustarEstimacionPosturalManualmente(estimacion,valor){
+  const numeric=Number(valor);
+  if(!estimacion||typeof estimacion!=='object'||String(valor).trim()===''||!Number.isFinite(numeric))throw new Error('Ingresá un ángulo válido.');
+  estimacion.valorEstimadoOriginal??=Number(estimacion.valor);
+  estimacion.valor=Math.max(0,Math.min(180,Math.round(numeric*10)/10));
+  estimacion.ajustadaManualmente=true;
+  estimacion.origen='MEDICION_PROFESIONAL';
+  estimacion.estadoRevision='AJUSTADA_MANUALMENTE';
+  estimacion.medicion={modo:'AJUSTE_MANUAL_TRANSPORTADOR',valorEstimado:estimacion.valorEstimadoOriginal,valorAjustado:estimacion.valor,unidad:estimacion.unidad||'°',landmarks:estimacion.landmarks};
+  return estimacion;
+}
+
 const REQUIRED_POINTS = Object.freeze({
   trunk: [11, 12, 23, 24],
   neck: [0, 11, 12],

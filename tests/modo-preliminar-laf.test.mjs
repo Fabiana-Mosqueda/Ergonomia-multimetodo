@@ -34,6 +34,22 @@ test("los prompts de IA auditan el EPP biológico y mantienen riesgos eléctrico
   assert.match(html,/Tablero eléctrico \/ Riesgo eléctrico/);
   assert.match(html,/condiciones edilicias claramente observables/);
 });
+
+test('el 404 de IA muestra el mensaje solicitado sin filtrar detalles del servidor', async()=>{
+  await assert.rejects(analizarFotografiaModoPreliminar({base64Data:'AA==',fetchImpl:async()=>({ok:false,status:404,text:async()=>'<html>stack secreto</html>',headers:{get:()=> 'text/html'}})}),error=>{
+    assert.match(error.message,/El servicio de IA no está disponible en esta versión\./);
+    assert.doesNotMatch(error.message,/stack secreto|<html/i);
+    return true;
+  });
+});
+
+test('una respuesta HTML inesperada de IA se convierte en un mensaje simple', async()=>{
+  await assert.rejects(analizarFotografiaModoPreliminar({base64Data:'AA==',fetchImpl:async()=>({ok:true,status:200,text:async()=>'<html>servidor interno</html>',headers:{get:()=> 'text/html'}})}),error=>{
+    assert.match(error.message,/respuesta inesperada/i);
+    assert.doesNotMatch(error.message,/servidor interno|<html/i);
+    return true;
+  });
+});
 async function guardarBorradorActivo(repo,state){repo.borrador=structuredClone(state);return true}
 async function cargarBorradorActivo(repo){return repo.borrador&&structuredClone(repo.borrador)}
 async function guardarCasoConfirmado(repo,state){repo.casos.set(state.id,structuredClone(state));return {id:state.id}}

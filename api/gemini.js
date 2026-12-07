@@ -22,6 +22,9 @@ async function _fetchConReintento503(url, opciones, fetchBase = globalThis.fetch
 const MAX_BODY = 4 * 1024 * 1024;
 const REQUEST_BUDGET_MS = 48000;
 const UPSTREAM_TIMEOUT_MS = 15000;
+const RATE_LIMIT_WINDOW_MS=10*60*1000;
+const RATE_LIMIT_MAX=10;
+const rateLimitBuckets=new Map();
 const MODELOS_COMPATIBLES_IMAGEN = new Set(['gemini-3.5-flash-lite','gemini-3.8-flash','gemini-flash-latest','gemini-3.1-pro-preview']);
 
 function allowedOrigin(origin){
@@ -34,8 +37,45 @@ function allowedOrigin(origin){
   return null;
 }
 
+function allowedKeys(value,keys){
+  return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(key=>keys.includes(key));
+}
+
+function validGeminiRequest(body){
+  if(!allowedKeys(body,['contents','generationConfig'])||!Array.isArray(body.contents)||body.contents.length<1||body.contents.length>10)return false;
+  for(const content of body.contents){
+    if(!allowedKeys(content,['role','parts'])||(content.role!==undefined&&content.role!=='user')||!Array.isArray(content.parts)||content.parts.length<1||content.parts.length>12)return false;
+    for(const part of content.parts){
+      if(allowedKeys(part,['text'])&&typeof part.text==='string'&&part.text.length<=30000)continue;
+      if(!allowedKeys(part,['inline_data'])||!allowedKeys(part.inline_data,['mime_type','data']))return false;
+      if(!['image/jpeg','image/png','image/webp'].includes(part.inline_data.mime_type)||typeof part.inline_data.data!=='string'||part.inline_data.data.length>Math.ceil(MAX_BODY*4/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(part.inline_data.data))return false;
+    }
+  }
+  if(body.generationConfig===undefined)return true;
+  const config=body.generationConfig;
+  if(!allowedKeys(config,['temperature','responseMimeType','maxOutputTokens','thinkingConfig']))return false;
+  if(config.temperature!==undefined&&(!Number.isFinite(config.temperature)||config.temperature<0||config.temperature>2))return false;
+  if(config.responseMimeType!==undefined&&config.responseMimeType!=='application/json')return false;
+  if(config.maxOutputTokens!==undefined&&(!Number.isInteger(config.maxOutputTokens)||config.maxOutputTokens<1||config.maxOutputTokens>4096))return false;
+  if(config.thinkingConfig!==undefined&&(!allowedKeys(config.thinkingConfig,['thinkingLevel'])||!['minimal','low','medium','high'].includes(config.thinkingConfig.thinkingLevel)))return false;
+  return true;
+}
+
+function rateLimitExceeded(req,now=Date.now()){
+  const forwarded=String(req.headers?.['x-forwarded-for']||'').split(',').map(value=>value.trim()).filter(Boolean);
+  const key=forwarded[forwarded.length-1]||req.socket?.remoteAddress||'unknown';
+  let bucket=rateLimitBuckets.get(key);
+  if(!bucket||now-bucket.startedAt>=RATE_LIMIT_WINDOW_MS)bucket={startedAt:now,count:0};
+  bucket.count++;
+  rateLimitBuckets.set(key,bucket);
+  if(rateLimitBuckets.size>5000){for(const [address,item] of rateLimitBuckets)if(now-item.startedAt>=RATE_LIMIT_WINDOW_MS)rateLimitBuckets.delete(address);}
+  return bucket.count>RATE_LIMIT_MAX;
+}
+
 async function handlerGemini(req,res){
-  const origin=allowedOrigin(req.headers.origin);
+  const requestOrigin=req.headers?.origin;
+  const origin=allowedOrigin(requestOrigin);
+  if(requestOrigin&&!origin)return res.status(403).json({error:{message:'Origen no permitido.'}});
   if(origin){
     res.setHeader('Access-Control-Allow-Origin',origin);
     res.setHeader('Vary','Origin');
@@ -44,6 +84,7 @@ async function handlerGemini(req,res){
   }
   if(req.method==='OPTIONS') return res.status(204).end();
   if(req.method!=='POST') return res.status(405).json({error:{message:'Método no permitido.'}});
+  if(rateLimitExceeded(req))return res.status(429).json({error:{code:'RATE_LIMIT',message:'Se alcanzó el límite temporal de solicitudes. Probá de nuevo más tarde.'}});
   if(!process.env.GEMINI_API_KEY){
     return res.status(500).json({error:{message:'El servidor no tiene configurada GEMINI_API_KEY.'}});
   }
@@ -61,6 +102,7 @@ async function handlerGemini(req,res){
   let body;
   try{ body=JSON.parse(raw); }
   catch(_){ return res.status(400).json({error:{message:'JSON inválido.'}}); }
+  if(!validGeminiRequest(body))return res.status(400).json({error:{code:'INVALID_REQUEST',message:'La solicitud contiene campos o valores no permitidos.'}});
 
   let ultimo='No se pudo conectar con Gemini.';
   let ultimoStatus=502;

@@ -60,3 +60,24 @@ test('el clic en Agregar evidencia incorpora un JPEG a la lista y al selector de
  assert.equal(contexto.persistedEvidenceCount,1,'el flujo solicita guardar el borrador local');
  assert.equal(elements.get('evidenceImportStatus').textContent,'Evidencias agregadas y borrador local confirmado.');
 });
+
+test('agregar una foto a un caso demo crea un caso vacío sin mezclar datos previos',async()=>{
+ const html=await readFile(htmlUrl,'utf8');
+ const start=html.indexOf('function separarCasoDemoParaFotoNueva(){');
+ const addStart=html.indexOf('async function addEvidence(){',start);
+ const addEnd=html.indexOf('\nfunction estadoVacioParaImportacion(){',addStart);
+ const emptyEnd=html.indexOf('\nasync function importarCasoDesdeArchivos(){',addEnd);
+ assert.ok(start>=0&&addStart>start&&addEnd>addStart&&emptyEnd>addEnd);
+ const file=new Blob(['foto nueva'],{type:'image/jpeg'});Object.defineProperty(file,'name',{value:'nueva.jpg'});
+ const ids=['directNeckSense','directTrunkSense','directArmSense','directReview2dAssumptions','evDesc','evFile','evTipo','evidenceImportStatus','deleteEvidenceSelect','poseEvidenceSelect','aiStatus','caseJsonStatus','directCalcStatus','casePackageStatus','caseImportStatus'];
+ const elements=new Map(ids.map(id=>[id,{value:id==='evTipo'?'Fotografía':'',checked:false,files:id==='evFile'?[file]:[],textContent:'sesión anterior'}]));
+ const state={id:'demo',esDemo:true,caso:'DEMO',evidencias:[{id:'foto-demo',previewUrl:'blob:demo'}],resultados:[{resultado:'anterior'}],observaciones:[{descripcion:'anterior'}]};
+ const revoked=[];const context={state,aiImageCache:new Map([['foto-demo',{dataUrl:'privado'}]]),poseResultUI:{old:true},poseActiveEvidenceId:'foto-demo',autosaveTimer:null,poseRequestSequence:0,rebaScopeEvidenceId:'demo',rulaScopeEvidenceId:'demo',sentidosDirectosPorDefecto:{cuello:false,tronco:false,brazo:false},$id:null,$:id=>elements.get(id),URL:{revokeObjectURL:url=>revoked.push(url),createObjectURL:()=> 'blob:nueva'},crypto:{randomUUID:()=> 'caso-nuevo'},Date,Promise,clearTimeout:()=>{},normalizarFotoEntrada:async item=>({file:item,convertida:false}),archivoComoDataUrl:async()=> 'data:image/jpeg;base64,AA==',cargarCamposCasoEnFormulario:()=>{},render:()=>{},encolarGuardadoBorrador:async()=>{},detectarPoseAutomaticamente:async()=>{},escaparHTML:String,console};
+ vm.runInNewContext(html.slice(start,addStart)+html.slice(addStart,addEnd)+html.slice(addEnd,emptyEnd)+'globalThis.addEvidenceForTest=addEvidence;',context);
+ await context.addEvidenceForTest();
+ assert.equal(state.id,'caso-nuevo');assert.equal(state.esDemo,false);
+ assert.equal(state.evidencias.length,1);assert.equal(state.evidencias[0].archivoNombre,'nueva.jpg');
+ assert.equal(state.resultados.length,0);assert.equal(state.observaciones.length,0);
+ assert.equal(context.aiImageCache.has('foto-demo'),false);assert.equal(revoked[0],'blob:demo');
+ assert.match(elements.get('evidenceImportStatus').textContent,/caso nuevo vacío/i);
+});

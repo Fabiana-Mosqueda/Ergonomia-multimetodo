@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { estimarAngulosPosturales, registrarEstimacionPostural, POSTURE_ESTIMATOR_VERSION } from '../app/modules/postureEstimates.js';
+import { estimarAngulosPosturales, registrarEstimacionPostural, ajustarEstimacionPosturalManualmente, POSTURE_ESTIMATOR_VERSION } from '../app/modules/postureEstimates.js';
 import { registrarEvaluacionSinDuplicar } from '../app/modules/evaluaciones.js';
 import { crearPersistenciaCaso } from '../app/persistenciaCaso.js';
 import { REQUISITOS_METODO, detectarConflictosDatos } from '../app/datosRequeridos.js';
@@ -50,6 +50,18 @@ test('estima la misma geometría 2D en imágenes 1:1, 4:3, 3:4 y 16:9', () => {
       assert.equal(item.versionMetodo, '1.1');
     }
   }
+});
+
+test('el ajuste manual traza una medición profesional y conserva el valor automático original', () => {
+  const estimate={key:'rula.cuello.angulo',valor:21.3,unidad:'°',estadoRevision:'PENDIENTE_REVISION',landmarks:[0,11,12]};
+  const adjusted=ajustarEstimacionPosturalManualmente(estimate,37.26);
+  assert.equal(adjusted.valor,37.3);
+  assert.equal(adjusted.valorEstimadoOriginal,21.3);
+  assert.equal(adjusted.origen,'MEDICION_PROFESIONAL');
+  assert.equal(adjusted.estadoRevision,'AJUSTADA_MANUALMENTE');
+  assert.equal(adjusted.medicion.modo,'AJUSTE_MANUAL_TRANSPORTADOR');
+  assert.equal(adjusted.medicion.valorAjustado,37.3);
+  assert.throws(()=>ajustarEstimacionPosturalManualmente(estimate,''),/ángulo válido/);
 });
 
 test('estima geometría 2D solo con referencias visibles y conserva método/unidad/visibilidad', () => {
@@ -335,7 +347,7 @@ test('la interfaz muestra el flujo con análisis recuperado, el desglose y los d
   assert.match(html, /puntosNoVisibles/);
   assert.match(html, /registro\.status\?\?registro\.estado/);
   assert.match(html, /registrarAnguloPoseConfirmado|const registrarAngulo=/);
-  assert.match(html, /origen:'OBSERVACION_CONFIRMADA'/);
+  assert.match(html, /fuente:estimate\.ajustadaManualmente\?'MEDICION_PROFESIONAL':'OBSERVACION_CONFIRMADA'/);
   assert.match(html, /registrarSegmento|posturaParaDato\(\{key:variable/);
   assert.match(html, /confirmadaDesdeEstimacion:true/);
   assert.match(html, /key==='reba\.tronco\.angulo'\)return 'rula\.tronco\.angulo'/);
@@ -345,6 +357,10 @@ test('la interfaz muestra el flujo con análisis recuperado, el desglose y los d
   assert.match(html, /Ver puntuaciones intermedias y ajustes/);
   assert.match(html, /await guardarBorradorAhora\(\)/);
   assert.match(html, /no se generó una puntuación parcial/);
+  assert.match(html, /dibujarTransportadoresPostura/);
+  assert.match(html, /pointerdown/);
+  assert.match(html, /data-pose-direction/);
+  assert.match(html, /AJUSTE_MANUAL_TRANSPORTADOR/);
 });
 
 test('la sección 9 ofrece cálculo directo nativo con motores oficiales y oculta las tarjetas RULA/REBA', async () => {

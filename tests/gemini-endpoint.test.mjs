@@ -5,7 +5,40 @@ import handler from '../api/gemini.js';
 function response(){
   return {statusCode:200,headers:{},body:null,setHeader(k,v){this.headers[k]=v;return this;},status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;},send(v){this.body=v;return this;},end(){return this;}};
 }
-function request(){return {method:'POST',headers:{origin:'http://localhost:3000'},body:{contents:[{parts:[{text:'test'}]}]}};}
+function request(){return {method:'POST',headers:{origin:'http://localhost:3000','x-forwarded-for':'127.0.0.1'},body:{contents:[{parts:[{text:'test'}]}]}};}
+
+test('rechaza un origen ajeno sin llamar al proveedor',async()=>{
+  const oldFetch=globalThis.fetch;let calls=0;
+  try{
+    globalThis.fetch=async()=>{calls++;return {ok:true,text:async()=>'{}'};};
+    const req=request();req.headers.origin='https://sitio-ajeno.example';
+    const res=response();await handler(req,res);
+    assert.equal(res.statusCode,403);assert.equal(res.body.error.message,'Origen no permitido.');assert.equal(calls,0);
+    assert.equal(res.headers['Access-Control-Allow-Origin'],undefined);
+  }finally{globalThis.fetch=oldFetch;}
+});
+
+test('rechaza campos fuera de la lista permitida antes de llamar al proveedor',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY;let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';globalThis.fetch=async()=>{calls++;return {ok:true,text:async()=>'{}'};};
+    const req=request();req.body.apiKey='should-not-be-forwarded';
+    const res=response();await handler(req,res);
+    assert.equal(res.statusCode,400);assert.equal(res.body.error.code,'INVALID_REQUEST');assert.equal(calls,0);
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;}
+});
+
+test('limita solicitudes básicas por IP dentro de la ventana temporal',async()=>{
+  const oldFetch=globalThis.fetch,oldKey=process.env.GEMINI_API_KEY;let calls=0;
+  try{
+    process.env.GEMINI_API_KEY='unit-test-only';globalThis.fetch=async()=>{calls++;return {ok:true,text:async()=>'{}'};};
+    let last;
+    for(let index=0;index<11;index++){
+      const req=request();req.headers['x-forwarded-for']='192.0.2.91';last=response();await handler(req,last);
+    }
+    assert.equal(calls,10);assert.equal(last.statusCode,429);assert.equal(last.body.error.code,'RATE_LIMIT');
+  }finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;}
+});
 
 test('el timeout de Gemini responde 504 sin reintentar ni registrar credenciales',async()=>{
   const oldFetch=globalThis.fetch,oldTimer=globalThis.setTimeout,oldClear=globalThis.clearTimeout,oldWarn=console.warn,oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
