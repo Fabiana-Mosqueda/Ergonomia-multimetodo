@@ -2271,20 +2271,24 @@ async function descargarInformeTecnico(){
  const previous={disabled:button.disabled,text:button.textContent,ariaBusy:button.getAttribute('aria-busy')};
  let saved=null,objectUrl=null;
  button.disabled=true;
- button.textContent='Guardando caso y preparando informe…';
+ button.textContent='Preparando informe…';
  button.setAttribute('aria-busy','true');
- status.textContent='Guardando una copia del caso antes de generar el informe…';
+ status.textContent='Preparando el informe del estado actual del caso…';
  try{
   actualizarCamposCaso();
   // La instantánea se toma inmediatamente tras sincronizar los campos visibles.
   const reportState=structuredClone(state);
   clearTimeout(autosaveTimer);autosaveTimer=null;
-  // saveCase y el informe usarán esta misma copia, aunque cambie el borrador original.
-  saved=await encolarOperacionPersistencia(()=>persistenciaCaso.saveCase(reportState));
-  if(!saved||saved.id!==reportState.id)throw new Error('IndexedDB no confirmó el guardado del caso.');
-  await actualizarCasosGuardados();
-  $('savedCases').value=saved.id;
-  status.textContent='Caso guardado. Incorporando las fotografías disponibles al informe…';
+  // Intentar guardar no bloquea la generación del informe con la instantánea actual.
+  let saveError=null;
+  try{
+   saved=await encolarOperacionPersistencia(()=>persistenciaCaso.saveCase(reportState));
+   if(!saved||saved.id!==reportState.id)throw new Error('IndexedDB no confirmó el guardado del caso.');
+  }catch(error){saveError=error;saved=null;status.textContent='El caso no se pudo guardar. Se generará el informe con el estado actual.';}
+  if(saved){
+   try{await actualizarCasosGuardados();$('savedCases').value=saved.id;}catch(_){/* La descarga no depende de actualizar el selector de casos. */}
+   status.textContent='Caso guardado. Incorporando las fotografías disponibles al informe…';
+  }
   const imagenesPorEvidencia=await prepararImagenesInforme(reportState.evidencias||[]);
   const html=generarInformeTecnicoHTML(reportState,{imagenesPorEvidencia});
   objectUrl=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
@@ -2295,13 +2299,15 @@ async function descargarInformeTecnico(){
   const downloadedUrl=objectUrl;objectUrl=null;
   setTimeout(()=>URL.revokeObjectURL(downloadedUrl),30000);
   const fotosNoIncluidas=[...imagenesPorEvidencia.values()].filter(image=>image.kind==='unavailable').length;
-  status.textContent='Descarga iniciada para el informe del caso guardado «'+(saved.nombre||reportState.caso||'Caso sin nombre')+'».'+(fotosNoIncluidas?' No se pudieron incorporar '+fotosNoIncluidas+' fotografía(s); revisá el detalle en el informe.':'');
-  return {saved,reportState};
+  status.textContent=saved
+   ? 'Descarga iniciada para el informe del caso guardado «'+(saved.nombre||reportState.caso||'Caso sin nombre')+'».'+(fotosNoIncluidas?' No se pudieron incorporar '+fotosNoIncluidas+' fotografía(s); revisá el detalle en el informe.':'')
+   : 'El caso no se pudo guardar. Se descargó el informe con el estado actual.'+(saveError?.message?' Motivo: '+saveError.message+'.':'')+(fotosNoIncluidas?' No se pudieron incorporar '+fotosNoIncluidas+' fotografía(s); revisá el detalle en el informe.':'');
+  return {saved,reportState,saveError};
  }catch(error){
   if(objectUrl)URL.revokeObjectURL(objectUrl);
   status.textContent=saved
    ? 'El caso quedó guardado, pero no se pudo generar o descargar el informe: '+(error.message||String(error))
-   : 'No se descargó el informe porque no se confirmó el guardado del caso: '+(error.message||String(error));
+   : 'El caso no se pudo guardar y tampoco se pudo generar el informe: '+(error.message||String(error));
   return null;
  }finally{
   button.disabled=previous.disabled;

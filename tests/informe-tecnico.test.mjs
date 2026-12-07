@@ -263,13 +263,17 @@ test('espera saveCase y genera/descarga desde la misma copia estable con campos 
   assert.equal(h.button.getAttribute('aria-busy'),null);
 });
 
-test('si saveCase falla no genera ni descarga el informe y restaura el botón',async()=>{
-  const h=crearHarnessInforme({saveCase:async()=>{throw new Error('IndexedDB rechazó la transacción')}});
+test('si saveCase falla genera el informe igual con una foto real y avisa que el caso no se guardó',async()=>{
+  const state=crearStateInforme();
+  const h=crearHarnessInforme({state,saveCase:async()=>{throw new Error('IndexedDB rechazó la transacción')}});
   const result=await h.run();
-  assert.equal(result,null);
-  assert.equal(h.generatedStates.length,0);
-  assert.ok(!h.events.includes('download'));
-  assert.match(h.status.textContent,/No se descargó el informe/);
+  assert.equal(result.saved,null);
+  assert.equal(h.generatedStates.length,1);
+  assert.ok(h.events.includes('download'));
+  const html=await h.objectURLs.get(h.link.href).text();
+  assert.match(html,/src="data:image\/jpeg;base64,b3JpZ2luYWwtYnl0ZXM="/);
+  assert.match(h.status.textContent,/El caso no se pudo guardar/);
+  assert.match(h.status.textContent,/informe con el estado actual/);
   assert.match(h.status.textContent,/IndexedDB rechazó la transacción/);
   assert.equal(h.button.disabled,false);
   assert.equal(h.button.textContent,'Descargar informe técnico del caso');

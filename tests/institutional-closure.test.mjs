@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {crearCasoDemoInstitucional,compararEtiquetaRiesgo,etiquetaPuntajeEvaluacion,etiquetaRiesgoEvaluacion} from '../app/directMethodEvaluation.js';
 import {normalizarCasoJSON} from '../app/modules/caseImport.js';
-import {generarInformeTecnicoHTML} from '../app/informeTecnico.js';
+import {generarInformeTecnicoHTML,prepararImagenesInforme} from '../app/informeTecnico.js';
 
 const indexHTML=readFileSync(new URL('../app/index.html',import.meta.url),'utf8');
 
@@ -85,4 +85,16 @@ test('el caso demo calcula REBA, RULA y un ciclo real de CLI compuesto a LI simp
  assert.ok(demo.datos.length>0&&demo.datos.every(item=>item.confirmado&&item.confirmadoPor==='PROFESIONAL'));
  for(const result of demo.resultados){assert.deepEqual(result.evidenciaIds,[demo.evidencias[0].id]);assert.deepEqual(result.posturaIds,[demo.posturasConfirmadas[0].id]);assert.ok(result.datosConfirmados.length>0)}
  assert.deepEqual(demo.accionesCorrectivas[0].evidencias,[demo.evidencias[0].id]);
+});
+
+test('la evidencia SVG del demo conserva el archivo original y puede incluirse en el informe',async()=>{
+ const demo=crearCasoDemoInstitucional({fecha:'2026-11-13T12:00:00.000Z'}),evidence=demo.evidencias[0];
+ assert.ok(evidence.archivoOriginal instanceof Blob);
+ assert.equal(evidence.archivoOriginal.type,'image/svg+xml');
+ assert.equal(evidence.archivoOriginal.size,evidence.archivoSize);
+ const images=await prepararImagenesInforme(demo.evidencias),image=images.get(evidence);
+ assert.equal(image.kind,'embedded');
+ assert.match(image.dataURI,/^data:image\/svg\+xml;base64,/);
+ const html=generarInformeTecnicoHTML(demo,{imagenesPorEvidencia:images});
+ assert.match(html,/src="data:image\/svg\+xml;base64,/);
 });
