@@ -33,8 +33,17 @@ function syntheticPoseForDimensions(ancho, alto) {
   return { status: 'DETECTED', landmarks: pixels.map((point, index) => ({ ...point, index })) };
 }
 
+function syntheticNeckPoseForDimensions(ancho,alto,inclinacion,useEars=true){
+  const values=Array.from({length:33},()=>({x:0,y:0,visibility:0.1}));
+  const put=(index,x,y)=>{values[index]={index,x:x/ancho,y:y/alto,visibility:0.95};};
+  const radians=inclinacion*Math.PI/180,headX=500+Math.sin(radians)*100,headY=300-Math.cos(radians)*100;
+  put(11,480,300);put(12,520,300);put(23,480,700);put(24,520,700);put(0,headX,headY);
+  if(useEars){put(7,headX-10,headY);put(8,headX+10,headY);}
+  return {status:'DETECTED',landmarks:values.map((point,index)=>({...point,index}))};
+}
+
 test('estima la misma geometría 2D en imágenes 1:1, 4:3, 3:4 y 16:9', () => {
-  assert.equal(POSTURE_ESTIMATOR_VERSION, '1.1');
+  assert.equal(POSTURE_ESTIMATOR_VERSION, '1.2');
   const dimensions = [[1000, 1000], [1200, 900], [900, 1200], [1600, 900]];
   const estimatesByImage = dimensions.map(([ancho, alto]) =>
     estimarAngulosPosturales(syntheticPoseForDimensions(ancho, alto), { ancho, alto }));
@@ -47,9 +56,24 @@ test('estima la misma geometría 2D en imágenes 1:1, 4:3, 3:4 y 16:9', () => {
     for (const item of estimates) {
       assert.ok(Math.abs(item.valor - baseline.get(item.key)) <= 0.1,
         `${item.key}: ${item.valor}° difiere de ${baseline.get(item.key)}°`);
-      assert.equal(item.versionMetodo, '1.1');
+      assert.equal(item.versionMetodo, '1.2');
     }
   }
+});
+
+test('el cuello compara tronco y cabeza: alineación 0° e inclinación de cabeza 30° en cuatro formatos',()=>{
+  const dimensions=[[1000,1000],[1200,900],[900,1200],[1600,900]];
+  for(const [width,height] of dimensions){
+    const aligned=estimarAngulosPosturales(syntheticNeckPoseForDimensions(width,height,0),{ancho:width,alto:height});
+    const inclined=estimarAngulosPosturales(syntheticNeckPoseForDimensions(width,height,30),{ancho:width,alto:height});
+    const fallback=estimarAngulosPosturales(syntheticNeckPoseForDimensions(width,height,30,false),{ancho:width,alto:height});
+    assert.ok(Math.abs(aligned.find(item=>item.key==='rula.cuello.angulo').valor)<=0.1,`${width}x${height}: cabeza alineada`);
+    assert.ok(Math.abs(inclined.find(item=>item.key==='rula.cuello.angulo').valor-30)<=0.1,`${width}x${height}: inclinación por orejas`);
+    assert.ok(Math.abs(fallback.find(item=>item.key==='rula.cuello.angulo').valor-30)<=0.1,`${width}x${height}: fallback por nariz`);
+  }
+  const neck=estimarAngulosPosturales(syntheticNeckPoseForDimensions(1000,1000,30),{ancho:1000,alto:1000}).find(item=>item.key==='rula.cuello.angulo');
+  assert.match(neck.referenciaGeometrica,/orejas \(7–8\).*nariz \(0\)/);
+  assert.deepEqual(neck.landmarks,[11,12,23,24,7,8]);
 });
 
 test('el ajuste manual traza una medición profesional y conserva el valor automático original', () => {
@@ -116,6 +140,16 @@ test('la estimación 1.1 se agrega sin sobrescribir registros históricos 1.0 y 
   assert.equal(state.estimacionesPosturales.length, 2);
   assert.equal(state.estimacionesPosturales[1].angulos[0].valor, 31);
   assert.deepEqual(state.estimacionesPosturales[0], historicalSnapshot);
+});
+
+test('una detección 1.2 se agrega y conserva intacta la estimación histórica 1.1',()=>{
+  const historical={id:'ev-1-v1.1',evidenciaId:'ev-1',modeloVersion:'v1',versionEstimacion:'1.1',angulos:[{key:'rula.cuello.angulo',valor:29,versionMetodo:'1.1',referenciaGeometrica:'vertical anterior'}]};
+  const snapshot=structuredClone(historical),state={estimacionesPosturales:[historical]};
+  const current={id:'ev-1-v1.2',evidenciaId:'ev-1',modeloVersion:'v1',versionEstimacion:'1.2',angulos:[{key:'rula.cuello.angulo',valor:0,versionMetodo:'1.2'}]};
+  assert.equal(registrarEstimacionPostural(state,current).insertada,true);
+  assert.equal(state.estimacionesPosturales.length,2);
+  assert.deepEqual(state.estimacionesPosturales[0],snapshot);
+  assert.equal(state.estimacionesPosturales[1].angulos[0].valor,0);
 });
 
 test('cada ejecución conserva un evento nuevo aunque entrada y puntuación sean idénticas', () => {

@@ -4,7 +4,7 @@
  * biomechanical measurements and are never confirmed or scored here.
  */
 export const POSTURE_ESTIMATOR_ID = 'MEDIAPIPE_POSE_2D_GEOMETRY';
-export const POSTURE_ESTIMATOR_VERSION = '1.1';
+export const POSTURE_ESTIMATOR_VERSION = '1.2';
 
 export function ajustarEstimacionPosturalManualmente(estimacion,valor){
   const numeric=Number(valor);
@@ -20,7 +20,6 @@ export function ajustarEstimacionPosturalManualmente(estimacion,valor){
 
 const REQUIRED_POINTS = Object.freeze({
   trunk: [11, 12, 23, 24],
-  neck: [0, 11, 12],
   leftUpperArm: [11, 13, 23],
   rightUpperArm: [12, 14, 24],
   leftForearm: [11, 13, 15],
@@ -44,6 +43,14 @@ function midpoint(a, b) {
 function angleBetween(a, vertex, c) {
   const first = { x: a.x - vertex.x, y: a.y - vertex.y };
   const second = { x: c.x - vertex.x, y: c.y - vertex.y };
+  const denominator = Math.hypot(first.x, first.y) * Math.hypot(second.x, second.y);
+  if (!denominator) return null;
+  const cosine = Math.max(-1, Math.min(1,
+    (first.x * second.x + first.y * second.y) / denominator));
+  return Math.acos(cosine) * 180 / Math.PI;
+}
+
+function angleBetweenDirections(first, second) {
   const denominator = Math.hypot(first.x, first.y) * Math.hypot(second.x, second.y);
   if (!denominator) return null;
   const cosine = Math.max(-1, Math.min(1,
@@ -102,11 +109,17 @@ export function estimarAngulosPosturales(deteccion, dimensiones = {}) {
     if (trunk) estimates.push(trunk);
   }
 
-  if (shoulderMid && get(0)) {
-    const neck = estimate(points, REQUIRED_POINTS.neck,
-      () => angleFromVertical(get(0), shoulderMid), 'Cuello — orientación aproximada respecto de la vertical',
-      'rula.cuello.angulo', 'Magnitud 2D; no determina el sentido anatómico ni sustituye la revisión profesional.',
-      'Nariz (0) respecto del punto medio de hombros (11–12) y la vertical de la imagen.');
+  const earsVisible = Boolean(get(7) && get(8));
+  const headReference = earsVisible ? midpoint(get(7), get(8)) : get(0);
+  const headLandmarks = earsVisible ? [7, 8] : [0];
+  if (shoulderMid && hipMid && headReference) {
+    const neck = estimate(points, [11, 12, 23, 24, ...headLandmarks],
+      () => angleBetweenDirections(
+        { x: shoulderMid.x - hipMid.x, y: shoulderMid.y - hipMid.y },
+        { x: headReference.x - shoulderMid.x, y: headReference.y - shoulderMid.y }
+      ), 'Cuello — ángulo entre el eje del tronco y el eje de la cabeza',
+      'rula.cuello.angulo', 'Magnitud geométrica 2D entre tronco y cabeza; la fotografía no determina de forma fiable flexión frente a extensión.',
+      'Eje del tronco entre punto medio de caderas (23–24) y hombros (11–12); eje cabeza-cuello desde hombros al punto medio de orejas (7–8), o a la nariz (0) si las orejas no son visibles.');
     if (neck) estimates.push(neck);
   }
 
