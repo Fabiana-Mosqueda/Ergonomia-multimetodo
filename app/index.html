@@ -2287,7 +2287,28 @@ $('demoCaseBtn').onclick=async()=>{
   clearTimeout(autosaveTimer);autosaveTimer=null;autosaveEnabled=false;await persistenciaQueue.catch(()=>{});
   for(const evidence of state.evidencias||[])if(evidence.previewUrl&&String(evidence.previewUrl).startsWith('blob:'))URL.revokeObjectURL(evidence.previewUrl);
   const demo=crearCasoDemoInstitucional();cargarEstadoRecuperado({state:demo});aiImageCache=new Map();
-  const demoEvidence=state.evidencias[0];if(demoEvidence?.dataUrl){demoEvidence.previewUrl=demoEvidence.dataUrl;aiImageCache.set(demoEvidence.id,{dataUrl:demoEvidence.dataUrl,mime:demoEvidence.mime,nombre:demoEvidence.archivoNombre,descripcion:demoEvidence.descripcion,id:demoEvidence.id,etiqueta:'E1'});}
+  const demoEvidence=state.evidencias[0];
+  if(demoEvidence){
+   const imageResponse=await fetch('./assets/foto-ejemplo.png',{cache:'no-store'});
+   if(!imageResponse.ok)throw new Error('No se pudo cargar app/assets/foto-ejemplo.png (HTTP '+imageResponse.status+').');
+   const imageBlob=await imageResponse.blob();
+   if(!(imageBlob.type||'').startsWith('image/'))throw new Error('El archivo de ejemplo no se recibió como imagen.');
+   const imageDataUrl=await archivoComoDataUrl(imageBlob);
+   if(String(demoEvidence.previewUrl||'').startsWith('blob:'))URL.revokeObjectURL(demoEvidence.previewUrl);
+   demoEvidence.descripcion='Fotografía de ejemplo para análisis preliminar y evaluación técnica; evidencia ilustrativa, no asociada a una persona identificable.';
+   demoEvidence.tipo='Fotografía';
+   demoEvidence.archivoNombre='foto-ejemplo.png';
+   demoEvidence.mime=imageBlob.type||'image/png';
+   demoEvidence.mimeType=demoEvidence.mime;
+   demoEvidence.archivoSize=imageBlob.size;
+   demoEvidence.archivoOriginal=imageBlob;
+   demoEvidence.archivoPreparado=imageBlob;
+   demoEvidence.previewUrl=URL.createObjectURL(imageBlob);
+   demoEvidence.dataUrl=imageDataUrl;
+   demoEvidence.errorImportacion=false;
+   demoEvidence.errorRecuperacion=false;
+   aiImageCache.set(demoEvidence.id,{dataUrl:imageDataUrl,mime:demoEvidence.mime,nombre:demoEvidence.archivoNombre,descripcion:demoEvidence.descripcion,id:demoEvidence.id,etiqueta:'E1',archivoOriginal:imageBlob});
+  }
   const afterInput=state.resultados.find(item=>item.id===`${state.id}-eval-li-after`)?.metadata?.condicionesDirectasNIOSH;
   if(afterInput){$('directNioshLoad').value=afterInput.load;$('directNioshH').value=String(afterInput.H);$('directNioshVD').value=`${afterInput.V},${afterInput.D}`;$('directNioshA').value=String(afterInput.A);$('directNioshRate').value=`${afterInput.F}|${afterInput.duration}`;$('directNioshCoupling').value=afterInput.coupling;}
   cargarCamposCasoEnFormulario();autosaveEnabled=true;render();
