@@ -56,6 +56,16 @@ test('una respuesta HTML inesperada de IA se convierte en un mensaje simple', as
 test('el estado 403 muestra motivo legible derivado solo del código seguro',()=>{
   assert.equal(mensajeServicioIA(403,'ORIGIN_NOT_ALLOWED'),'Servicio de IA no disponible (403: origen no permitido).');
 });
+
+test('el análisis preliminar reintenta una sola vez ante 503/504 y conserva el error final',async()=>{
+  let calls=0,retries=0;
+  await assert.rejects(analizarFotografiaModoPreliminar({base64Data:'AA==',onRetry:()=>retries++,fetchImpl:async()=>({ok:false,status:++calls===1?503:504,text:async()=>JSON.stringify({error:{code:'GEMINI_TIMEOUT',message:'detalle interno'}}),headers:{get:()=> 'application/json'}})}),error=>{
+    assert.match(error.message,/504: tiempo de espera agotado/);
+    assert.doesNotMatch(error.message,/detalle interno/);
+    return true;
+  });
+  assert.equal(calls,2);assert.equal(retries,1);
+});
 async function guardarBorradorActivo(repo,state){repo.borrador=structuredClone(state);return true}
 async function cargarBorradorActivo(repo){return repo.borrador&&structuredClone(repo.borrador)}
 async function guardarCasoConfirmado(repo,state){repo.casos.set(state.id,structuredClone(state));return {id:state.id}}

@@ -1824,12 +1824,19 @@ async function llamarGemini(body){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),65000);
   try{
-    const resp=await fetch(endpoint,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(body),
-      signal:controller.signal
-    });
+    let resp,attempt=0;
+    while(true){
+      resp=await fetch(endpoint,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(body),
+        signal:controller.signal
+      });
+      if(![503,504].includes(resp.status)||attempt>=1)break;
+      attempt++;
+      const status=$('aiStatus');if(status)status.textContent='El servicio tardó; reintentando…';
+      await new Promise(resolve=>setTimeout(resolve,350));
+    }
     if(!resp.ok){
       const tipo=(resp.headers?.get?.('content-type')||'').toLowerCase();let payload=null;
       if(tipo.includes('application/json')){try{payload=await resp.json()}catch(_){}}
@@ -1952,10 +1959,12 @@ Respondé SOLO JSON con esta estructura:
    const raw=parts.map(p=>p?.text||'').join('')||'';
    const result=JSON.parse(raw);
    reconciliarResultadoIA(state,result,{evidenciasPorEtiqueta,idFactory:()=>crypto.randomUUID()});
-    $('aiStatus').textContent='Análisis recibido. Las propuestas quedaron pendientes de validación profesional.'+avisoOmitidas;
+   $('aiStatus').textContent='Análisis recibido. Las propuestas quedaron pendientes de validación profesional.'+avisoOmitidas;
+   $('analyzeAiBtn').textContent='Analizar evidencias con IA';
    render();
    (()=>{const destino=[...document.querySelectorAll('section.guided-analysis')].find(s=>String(s.querySelector('h2')?.textContent||'').includes('Validación profesional')); destino?.scrollIntoView({behavior:'smooth',block:'start'});})();
  }catch(err){
+   $('analyzeAiBtn').textContent='Reintentar análisis';
    const message=String(err?.message||'');$('aiStatus').textContent='No se pudo analizar: '+(/^Servicio de IA no disponible \(\d{3}: [^)]+\)\.$/.test(message)?message:/Unexpected token|JSON|<!doctype|<html/i.test(message)?'Servicio de IA no disponible (200: respuesta no JSON).':message.slice(0,180)||'Probá más tarde.');
  }
 }
@@ -2925,7 +2934,8 @@ import {
         base64Data: estadoPreliminar.base64Envio,
         dataUrl: estadoPreliminar.fotoEnvioDataUrl,
         nombreArchivo: estadoPreliminar.nombreArchivo || "evidencia-recorrida.jpg",
-        contextoBreve: document.getElementById("lafContextoBrevePre")?.value?.trim() || ""
+        contextoBreve: document.getElementById("lafContextoBrevePre")?.value?.trim() || "",
+        onRetry: () => { procBox.textContent = "El servicio tardó; reintentando…"; }
       });
 
       estadoPreliminar.ultimoResultado = res;

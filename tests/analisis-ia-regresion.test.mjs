@@ -23,6 +23,22 @@ test('normaliza observaciones legacy y mantiene la normalización idempotente',(
  for(const [estado,expected] of [['CONFIRMADO POR PROFESIONAL','CONFIRMADO'],['MODIFICADO_PROFESIONAL','MODIFICADO'],['RECHAZADO','RECHAZADO']]){const n=normalizarObservacion({id:estado,estado});assert.equal(n.estadoValidacion,expected);assert.equal(n.clasificacion,'DESCONOCIDA')}
  const explicit=normalizarObservacion({id:'decision',estado:'ESTIMADO',estadoValidacion:'CONFIRMADO'});assert.equal(explicit.clasificacion,'ESTIMADO');assert.equal(explicit.estadoValidacion,'CONFIRMADO');
 });
+test('el cliente técnico avisa y reintenta una sola vez ante 503/504 sin exponer el cuerpo',async()=>{
+ const html=await readFile(htmlUrl,'utf8'),start=html.indexOf('async function llamarGemini(body){'),end=html.indexOf('\nasync function prepararImagenAI',start);
+ assert.ok(start>=0&&end>start);
+ let calls=0;const status={textContent:''},context={window:{},AbortController,fetch:async()=>({ok:false,status:++calls===1?503:504,headers:{get:()=> 'application/json'},json:async()=>({error:{code:'GEMINI_TIMEOUT',message:'secreto interno'}})}),setTimeout:(fn,ms)=>{if(ms===350)queueMicrotask(fn);return 1},clearTimeout:()=>{},Promise,$:()=>status};
+ vm.runInNewContext(html.slice(start,end)+';globalThis.callForTest=llamarGemini;',context);
+ await assert.rejects(context.callForTest({contents:[{parts:[{text:'test'}]}]}),error=>{assert.match(error.message,/504: tiempo de espera agotado/);assert.doesNotMatch(error.message,/secreto interno/);return true});
+ assert.equal(calls,2);assert.equal(status.textContent,'El servicio tardó; reintentando…');
+});
+test('si falla el segundo intento técnico, queda el mensaje de error y el botón Reintentar análisis',async()=>{
+ const state={caso:'Caso',tarea:'Tarea',evidencias:[{id:'ev1'}]},respuesta={resumen:'',observaciones:[],factores:[],seguridad:[],metodos:[],datos_por_confirmar:[]};
+ const {analizarConIA,contexto}=await cargarAnalizarConIA(state,respuesta,[['ev1',{id:'ev1',nombre:'foto.jpg'}]]);
+ contexto.llamarGemini=async()=>{throw new Error('Servicio de IA no disponible (504: tiempo de espera agotado).')};
+ await analizarConIA();
+ assert.match(contexto.$('aiStatus').textContent,/504: tiempo de espera agotado/);
+ assert.equal(contexto.$('analyzeAiBtn').textContent,'Reintentar análisis');
+});
 test('analizarConIA reconcilia, mapea etiquetas frescas a evidencias enviadas y persiste corrida, análisis y fotos',async()=>{
  const evidencias=[{id:'ev-1',descripcion:'Frontal',tipo:'imagen',archivoNombre:'frontal.jpg',mime:'image/jpeg',archivoOriginal:new Blob(['foto-1'],{type:'image/jpeg'})},{id:'ev-2',descripcion:'Lateral',tipo:'imagen',archivoNombre:'lateral.jpg',mime:'image/jpeg',archivoOriginal:new Blob(['foto-2'],{type:'image/jpeg'})}];
  const confirmada={id:'obs-confirmada',descripcion:'Tronco confirmado',clasificacion:'OBSERVADO',estadoValidacion:'CONFIRMADO',origen:'IA_VISUAL',evidencias:['ev-1']};

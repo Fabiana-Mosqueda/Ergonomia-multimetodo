@@ -371,6 +371,7 @@ export async function analizarFotografiaModoPreliminar({
   contextoBreve = "",
   timeoutMs = 55000,
   externalSignal = null,
+  onRetry = () => {},
   fetchImpl = globalThis.fetch
 } = {}) {
   const b64Limpio = base64Data
@@ -432,12 +433,18 @@ export async function analizarFotografiaModoPreliminar({
 
   let response;
   try {
-    response = await fetchImpl("/api/gemini", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller ? controller.signal : undefined,
-      body: JSON.stringify(payloadGemini)
-    });
+    let reintento = 0;
+    do {
+      response = await fetchImpl("/api/gemini", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller ? controller.signal : undefined,
+        body: JSON.stringify(payloadGemini)
+      });
+      if (![503, 504].includes(response.status) || reintento >= 1) break;
+      reintento++;
+      try { onRetry(); } catch (_) {}
+    } while (true);
   } catch (errRed) {
     if (timer) clearTimeout(timer);
     if (externalSignal?.aborted && !abortadoPorTimeout) {
