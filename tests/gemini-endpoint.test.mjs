@@ -83,7 +83,9 @@ test('el timeout de Gemini responde 504 sin reintentar ni registrar credenciales
     console.warn=(...args)=>logs.push(args);
     const res=response();await handler(request(),res);
     assert.equal(res.statusCode,504);assert.equal(res.body.error.code,'GEMINI_TIMEOUT');
-    assert.equal(calls,1);assert.equal(delay,15000);
+    assert.equal(calls,1);assert.equal(delay,40000);
+    assert.match(res.body.error.message,/40 segundos con un modelo configurado/);
+    assert.match(res.body.error.message,/presupuesto total es de 52 segundos/);
     assert.doesNotMatch(JSON.stringify(logs),new RegExp(sentinel));
   }finally{
     globalThis.fetch=oldFetch;globalThis.setTimeout=oldTimer;globalThis.clearTimeout=oldClear;console.warn=oldWarn;
@@ -137,10 +139,10 @@ test('un 404 de todos los modelos configurados devuelve error de proveedor sin r
 test('un timeout avanza una vez al fallback configurado y acepta su respuesta',async()=>{
   const oldFetch=globalThis.fetch,oldTimer=globalThis.setTimeout,oldClear=globalThis.clearTimeout;
   const oldKey=process.env.GEMINI_API_KEY,oldFallback=process.env.GEMINI_FALLBACK_MODELS;
-  let calls=0;
+  let calls=0;const timerDurations=[];
   try{
     process.env.GEMINI_API_KEY='unit-test-only';process.env.GEMINI_MODEL='gemini-3.8-flash';process.env.GEMINI_FALLBACK_MODELS='gemini-flash-latest';
-    globalThis.setTimeout=(fn)=>{queueMicrotask(fn);return 1;};globalThis.clearTimeout=()=>{};
+    globalThis.setTimeout=(fn,ms)=>{timerDurations.push(ms);queueMicrotask(fn);return 1;};globalThis.clearTimeout=()=>{};
     globalThis.fetch=(_url,{signal})=>{
       calls++;
       if(calls===1)return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'})),{once:true}));
@@ -148,6 +150,7 @@ test('un timeout avanza una vez al fallback configurado y acepta su respuesta',a
     };
     const res=response();await handler(request(),res);
     assert.equal(calls,2);assert.equal(res.statusCode,200);
+    assert.deepEqual(timerDurations,[15000,15000],'con varios modelos conserva 15 segundos por modelo');
   }finally{
     globalThis.fetch=oldFetch;globalThis.setTimeout=oldTimer;globalThis.clearTimeout=oldClear;
     if(oldKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=oldKey;

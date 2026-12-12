@@ -10,6 +10,7 @@ async function _fetchConReintento503(url, opciones, fetchBase = globalThis.fetch
     if (intento < 4) {
       console.log("[gemini] Micro-pico HTTP " + ultimaResp.status + " detectado (intento " + intento + "/4). Reintentando en 2s...");
       await new Promise(r => setTimeout(r, 2000));
+      if(opciones.signal?.aborted)throw Object.assign(new Error('La solicitud agotó su presupuesto de tiempo.'),{name:'AbortError'});
     }
   }
   return ultimaResp;
@@ -20,8 +21,9 @@ async function _fetchConReintento503(url, opciones, fetchBase = globalThis.fetch
 // Nunca se envía al navegador.
 
 const MAX_BODY = 4 * 1024 * 1024;
-const REQUEST_BUDGET_MS = 48000;
+const REQUEST_BUDGET_MS = 52000;
 const UPSTREAM_TIMEOUT_MS = 15000;
+const SINGLE_MODEL_UPSTREAM_TIMEOUT_MS = 40000;
 const RATE_LIMIT_WINDOW_MS=10*60*1000;
 const RATE_LIMIT_MAX=10;
 const rateLimitBuckets=new Map();
@@ -119,11 +121,12 @@ async function handlerGemini(req,res){
   const deadline=iniciado+REQUEST_BUDGET_MS;
   const modelosFallback=(process.env.GEMINI_FALLBACK_MODELS||'').split(',').map(modelo=>modelo.trim()).filter(modelo=>MODELOS_COMPATIBLES_IMAGEN.has(modelo));
   const modelos=Array.from(new Set([modeloPrincipal,...modelosFallback])).slice(0,3);
+  const timeoutPorModelo=modelos.length===1?SINGLE_MODEL_UPSTREAM_TIMEOUT_MS:UPSTREAM_TIMEOUT_MS;
   for(const modelo of modelos){
       const restante=deadline-Date.now();
       if(restante<=0){huboTimeout=true;break;}
       const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),Math.min(UPSTREAM_TIMEOUT_MS,restante));
+      const timer=setTimeout(()=>controller.abort(),Math.min(timeoutPorModelo,restante));
       const intentoIniciado=Date.now();
       try{
         const upstream=await _fetchConReintento503(
@@ -175,7 +178,7 @@ async function handlerGemini(req,res){
       }
   }
   if(huboCuota) return res.status(429).json({error:{code:'GEMINI_QUOTA',message:'La cuota de Gemini está agotada para los modelos configurados. La fotografía se conserva; verificá el plan/cuota antes de volver a analizar.' ,modelosIntentados:intentados}});
-  if(huboTimeout||Date.now()>=deadline) return res.status(504).json({error:{code:'GEMINI_TIMEOUT',message:'Gemini no respondió dentro del límite de 15 segundos por modelo. La fotografía se conserva; podés volver a intentar más tarde.',modelosIntentados:intentados}});
+  if(huboTimeout||Date.now()>=deadline) return res.status(504).json({error:{code:'GEMINI_TIMEOUT',message:'Gemini superó el tiempo de espera por modelo ('+(modelos.length===1?'40 segundos con un modelo configurado':'15 segundos por modelo con varios modelos configurados')+'); el presupuesto total es de 52 segundos. La fotografía se conserva; podés volver a intentar más tarde.',modelosIntentados:intentados}});
   return res.status(ultimoStatus).json({error:{code:'GEMINI_PROVIDER_ERROR',message:ultimo,modelosIntentados:intentados}});
 }
 
