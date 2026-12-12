@@ -5,6 +5,7 @@ import {
   analizarFotografiaModoPreliminar,
   extraerMensajeErrorLegible,
   mensajeServicioIA,
+  continuarConFotoEnEvaluacionTecnica,
   procesarRespuestaModoPreliminar,
   tieneContenidoBorradorTecnico,
   resguardarBorradorActivoAntesDeConvertir,
@@ -55,6 +56,19 @@ test('una respuesta HTML inesperada de IA se convierte en un mensaje simple', as
 
 test('el estado 403 muestra motivo legible derivado solo del código seguro',()=>{
   assert.equal(mensajeServicioIA(403,'ORIGIN_NOT_ALLOWED'),'Servicio de IA no disponible (403: origen no permitido).');
+});
+
+test('continuar manualmente transfiere el archivo original a Evaluación técnica antes de cambiar de modo',async()=>{
+  const archivo={name:'foto-operaria.jpg',arrayBuffer:async()=>new ArrayBuffer(0)};let recibido=null,modoTecnico=false;
+  const evidencia=await continuarConFotoEnEvaluacionTecnica({archivo,nombreArchivo:archivo.name,bridge:{async cargarFotoDesdeModoPreliminar(file,descripcion){recibido={file,descripcion};return {id:'ev-manual',archivoNombre:file.name}}},alAbrirTecnica:()=>{modoTecnico=true}});
+  assert.equal(recibido.file,archivo);assert.match(recibido.descripcion,/foto-operaria\.jpg/);
+  assert.equal(evidencia.id,'ev-manual');assert.equal(modoTecnico,true);
+});
+
+test('continuar manualmente reconstruye un File si el original ya no está disponible',async()=>{
+  const generated={name:'recuperada.jpg',arrayBuffer:async()=>new ArrayBuffer(0)};let conversionArguments=null,used=null;
+  await continuarConFotoEnEvaluacionTecnica({dataUrl:'data:image/jpeg;base64,AA==',nombreArchivo:generated.name,convertirDataUrlAFile:(...args)=>{conversionArguments=args;return generated},bridge:{async cargarFotoDesdeModoPreliminar(file){used=file;return {id:'ev-recovered'}}}});
+  assert.deepEqual(conversionArguments,['data:image/jpeg;base64,AA==','recuperada.jpg']);assert.equal(used,generated);
 });
 
 test('el análisis preliminar reintenta una sola vez ante 503/504 y conserva el error final',async()=>{

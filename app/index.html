@@ -50,6 +50,7 @@ small{color:#5d6975}
 .compact-controls select{width:auto;max-width:100%;padding:5px 8px}
 .compact-review-details{margin:8px 0;padding:8px 10px;background:#f8fafc;border-radius:8px}
 .demo-banner{padding:10px 14px;margin:10px 0;border-radius:8px;background:#fef3c7;color:#78350f;font-weight:800}
+.how-to-test{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#eff6ff;color:#1e3a8a;font-size:12px}.how-to-test ol{display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 0;padding-left:20px}
 .pose-stage #poseDetectionCanvas{pointer-events:auto;touch-action:none;cursor:crosshair}
 .pose-angle-control{display:grid;grid-template-columns:minmax(150px,1fr) minmax(110px,150px) minmax(130px,190px);gap:8px;align-items:end;margin:7px 0;padding:9px;border:1px solid #dbe2ea;border-radius:8px;background:#fff}
 .pose-angle-control small{grid-column:1/-1}
@@ -81,7 +82,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand">Ergonomía Multimétodo</div><small>La IA propone · el algoritmo calcula · el profesional valida</small></div></header>
+<header><div class="wrap"><div class="brand">Ergonomía Multimétodo</div><small>La IA propone · el algoritmo calcula · el profesional valida</small><div class="how-to-test"><b>Cómo probar en 3 pasos</b><ol><li>Abrí el caso demo sin IA o cargá una foto.</li><li>Revisá la evidencia y sus estimaciones.</li><li>Calculá y consultá el informe en Evaluación técnica.</li></ol></div></div></header>
 <main class="wrap">
 <div id="demoBanner" class="demo-banner" hidden>CASO DEMO — datos ficticios</div>
 <section class="card">
@@ -1568,7 +1569,23 @@ window.__LAF_BRIDGE_TECNICO__={
   estadoPersistencia(warnings.length?'Caso convertido; revisá la evidencia: '+warnings.join(' '):'Hallazgo preliminar convertido y guardado en Evaluación Técnica.');
   autosaveEnabled=true;render();
  },
- async leerBorradorDesdeIndexedDB(){const restored=await encolarOperacionPersistencia(()=>persistenciaCaso.loadDraft(state));return restored?.state||null}
+ async leerBorradorDesdeIndexedDB(){const restored=await encolarOperacionPersistencia(()=>persistenciaCaso.loadDraft(state));return restored?.state||null},
+ async abrirDemoDesdeModoPreliminar(){
+  if(state.esDemo===true)return true;
+  const button=$('demoCaseBtn');if(typeof button?.onclick!=='function')return false;
+  await button.onclick();
+  return state.esDemo===true;
+ },
+ async cargarFotoDesdeModoPreliminar(archivo,descripcion){
+  if(!archivo||typeof archivo.arrayBuffer!=='function')throw new Error('No está disponible el archivo original de la fotografía.');
+  const input=$('evFile'),transfer=new DataTransfer();transfer.items.add(archivo);input.files=transfer.files;
+  $('evDesc').value=descripcion||('Fotografía del análisis preliminar — '+(archivo.name||'evidencia visual'));
+  const button=$('addEvidenceBtn');if(typeof button?.onclick!=='function')throw new Error('No se encontró el control para agregar la fotografía.');
+  await button.onclick();
+  const evidence=(state.evidencias||[]).find(item=>item.archivoNombre===archivo.name&&item.mime?.startsWith('image/'));
+  if(!evidence||evidence.errorImportacion)throw new Error($('evidenceImportStatus').textContent||'No se pudo cargar la foto como evidencia.');
+  return {id:evidence.id,archivoNombre:evidence.archivoNombre};
+ }
 };
 async function reiniciarSinGuardar(){
  if(!confirm('Se descartarán el borrador actual y sus evidencias, descripciones, observaciones, datos confirmados, resultados, acciones correctivas y medidas que no estén guardados. Los casos guardados no se eliminarán. ¿Reiniciar sin guardar?'))return;
@@ -2415,6 +2432,7 @@ inicializarPersistencia();
 import {
   analizarFotografiaModoPreliminar,
   extraerMensajeErrorLegible,
+  continuarConFotoEnEvaluacionTecnica,
   tieneContenidoBorradorTecnico,
   ejecutarConversionTransaccionalHallazgo,
   generarFichaAnalisisPreliminarHTML
@@ -2958,9 +2976,26 @@ import {
       errBox.innerHTML = `
           <div><strong>⚠ ${escaparHTML(detalleLimpio)}</strong></div>
         <div style="margin-top:6px;font-size:12.5px">La fotografía y los datos ingresados se conservaron. Podés presionar <b>"Reintentar análisis"</b> o continuar manualmente.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" id="lafBtnContinuarManual" style="background:#0f172a;color:#fff;font-weight:700">Continuar manualmente</button><span id="lafContinuarManualMsg" role="status" aria-live="polite"></span></div>
       `;
       errBox.hidden = false;
       if (btn) btn.textContent = "🔄 Reintentar análisis";
+      document.getElementById("lafBtnContinuarManual")?.addEventListener("click", async (event) => {
+        const button = event.currentTarget, manualMsg = document.getElementById("lafContinuarManualMsg");
+        button.disabled = true;
+        try {
+          await continuarConFotoEnEvaluacionTecnica({
+            archivo: estadoPreliminar.archivoFile,
+            dataUrl: estadoPreliminar.fotoOriginalDataUrl || estadoPreliminar.fotoEnvioDataUrl,
+            nombreArchivo: estadoPreliminar.nombreArchivo || "evidencia-recorrida.jpg",
+            bridge: window.__LAF_BRIDGE_TECNICO__,
+            convertirDataUrlAFile,
+            alAbrirTecnica: () => { mostrarModalidad("TECNICA"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+          });
+        } catch (error) {
+          if (manualMsg) manualMsg.textContent = " No se pudo cargar la foto: " + (error?.message || "intentá de nuevo.");
+        } finally { button.disabled = false; }
+      });
     } finally {
       estadoPreliminar.enCurso = false;
       if (btn && estadoPreliminar.base64Envio) {
@@ -3009,6 +3044,9 @@ import {
           <button type="button" id="lafBtnEjecutarPre" style="background:#0284c7;color:#fff;font-weight:700;padding:10px 18px;border-radius:8px;border:none;cursor:pointer" disabled>
             🔍 Analizar fotografía (Orientación preliminar)
           </button>
+          <button type="button" id="lafBtnDemoSinIA" class="secondary" style="font-weight:700">
+            Probar sin IA: abrir caso demo
+          </button>
           <button type="button" id="lafBtnLimpiarPre" class="danger" hidden>
             🗑 Descartar resultado e imagen
           </button>
@@ -3031,6 +3069,18 @@ import {
 
     document.getElementById("lafBtnModoPreliminar").addEventListener("click", () => mostrarModalidad("PRELIMINAR"));
     document.getElementById("lafBtnModoEvaluacionTecnica").addEventListener("click", () => mostrarModalidad("TECNICA"));
+    document.getElementById("lafBtnDemoSinIA").addEventListener("click", async (event) => {
+      const button = event.currentTarget, status = document.getElementById("lafEstadoPreMsg");
+      button.disabled = true;
+      try {
+        const abierto = await window.__LAF_BRIDGE_TECNICO__?.abrirDemoDesdeModoPreliminar();
+        if (!abierto) { if (status) status.textContent = "No se pudo abrir el caso demo. Revisá si aceptaste reemplazar el borrador actual."; return; }
+        mostrarModalidad("TECNICA");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (error) {
+        if (status) status.textContent = "No se pudo abrir el caso demo: " + (error?.message || "intentá de nuevo.");
+      } finally { button.disabled = false; }
+    });
 
     document.getElementById("lafInputFotoPre").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];

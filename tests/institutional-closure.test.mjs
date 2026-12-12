@@ -28,6 +28,13 @@ test('el formulario institucional sincroniza los campos y ofrece importación JS
  assert.match(indexHTML,/normalizarCasoJSON\(parsed,\{onWarnings:value=>advertencias=value\}\)/);
  assert.match(indexHTML,/cargarCamposCasoEnFormulario\(\);autosaveEnabled=true;render\(\)/);
  assert.match(indexHTML,/await guardarBorradorAhora\(\)/);
+ assert.match(indexHTML,/Cómo probar en 3 pasos/);
+ assert.match(indexHTML,/id="lafBtnDemoSinIA"[^>]*>\s*Probar sin IA: abrir caso demo/);
+ assert.match(indexHTML,/abrirDemoDesdeModoPreliminar/);
+ assert.match(indexHTML,/mostrarModalidad\("TECNICA"\);\s*window\.scrollTo/);
+ assert.match(indexHTML,/id="lafBtnContinuarManual"[^>]*>Continuar manualmente/);
+ assert.match(indexHTML,/cargarFotoDesdeModoPreliminar/);
+ assert.match(indexHTML,/continuarConFotoEnEvaluacionTecnica\(/);
 });
 
 test('RULA tiene factor E relacionado y REBA usa un marcador de acoplamiento independiente de NIOSH',async()=>{

@@ -99,6 +99,20 @@ export function mensajeServicioIA(status, code, respuestaNoJSON = false) {
   return "Servicio de IA no disponible (" + status + ": " + label + ").";
 }
 
+export async function continuarConFotoEnEvaluacionTecnica({ archivo = null, dataUrl = "", nombreArchivo = "evidencia-recorrida.jpg", bridge = null, convertirDataUrlAFile = null, alAbrirTecnica = () => {} } = {}) {
+  const archivoListo = archivo || (typeof convertirDataUrlAFile === "function" ? convertirDataUrlAFile(dataUrl, nombreArchivo) : null);
+  if (!archivoListo || typeof archivoListo.arrayBuffer !== "function") {
+    throw new Error("No está disponible la fotografía para continuar manualmente.");
+  }
+  if (typeof bridge?.cargarFotoDesdeModoPreliminar !== "function") {
+    throw new Error("No se encontró el editor de Evaluación Técnica.");
+  }
+  const evidencia = await bridge.cargarFotoDesdeModoPreliminar(archivoListo, "Fotografía del análisis preliminar — " + nombreArchivo);
+  if (!evidencia?.id) throw new Error("No se confirmó la carga de la fotografía como evidencia.");
+  await alAbrirTecnica(evidencia);
+  return evidencia;
+}
+
 export function construirPromptModoPreliminar({ contextoBreve = "" } = {}) {
   return [
     "Actuá como especialista senior en Higiene, Seguridad y Ergonomía asistiendo a una profesional durante una recorrida en planta o establecimiento.",
