@@ -46,7 +46,7 @@ small{color:#5d6975}
 .pose-stage img{display:block;max-width:100%;max-height:65vh;width:auto;height:auto}
 .pose-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pose-legend{font-size:13px;color:#475569;margin-top:8px}
-.pose-3d{border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#fff;min-width:260px;flex:0 1 360px}.pose-3d canvas{display:block;width:100%;height:220px;touch-action:none;background:radial-gradient(ellipse at center,#fff 0,#f1f5f9 100%);border-radius:7px}.pose-3d-controls{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}.pose-3d-controls button{font-size:12px;padding:5px 8px;background:#334155}.pose-3d-help{font-size:11px;color:#64748b;margin:4px 0}
+.pose-3d{border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#fff;min-width:260px;flex:0 1 360px}.pose-3d canvas{display:block;width:100%;height:280px;touch-action:none;background:radial-gradient(ellipse at center,#fff 0,#f1f5f9 100%);border-radius:7px}.pose-3d-controls{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}.pose-3d-controls button{font-size:12px;padding:5px 8px;background:#334155}.pose-3d-help{font-size:11px;color:#64748b;margin:4px 0}
 .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:6px;margin:8px 0}
 .summary-counter{margin:0;padding:7px 9px;border:1px solid #e0e5eb;border-radius:8px;background:#f8fafc;font-size:13px}
 .summary-counter b{display:block;font-size:12px;color:#475569}
@@ -512,6 +512,7 @@ import {crearEntradaRULADirecta,calcularREBADirecto,crearEntradaNIOSHDirecta,cal
 import {calcularREBA,crearSnapshot as snapshotREBA} from './modules/reba.js';
 import {calcularNIOSH,crearSnapshot as snapshotNIOSH} from './modules/niosh.js';
 import {normalizarFotoEntrada} from './modules/heicPhoto.js';
+import {construirPiezasManiqui,dibujarManiqui} from './modules/maniqui3D.js';
 import {PROTOCOLO_886} from './modules/protocolo886.js';
 import {evaluarAplicabilidad,CATALOGO_METODOS,adaptarDatosNIOSHParaAplicabilidad} from './motorAplicabilidad.js';
 import {registrarResultadoNIOSH} from './nioshResultados.js';
@@ -1345,15 +1346,19 @@ function dibujarVisorPose3D(registro){
  const completed=completarPosePorSimetria(raw),points=new Map(completed.map(point=>[point.index,{x:Number(point.x),y:-Number(point.y),z:Number(point.z),reconstructed:Boolean(point.reconstructed)}]));
  const ctx=canvas.getContext('2d'),dpr=window.devicePixelRatio||1,w=Math.max(250,canvas.clientWidth||320),h=canvas.clientHeight||220;
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
- const edges=[[0,11,'Cuello'],[0,12,'Cuello'],[11,12,'Tronco'],[11,13,'Brazo'],[13,15,'Antebrazo'],[15,17,'Muñeca'],[12,14,'Brazo'],[14,16,'Antebrazo'],[16,18,'Muñeca'],[11,23,'Tronco'],[12,24,'Tronco'],[23,24,'Tronco'],[23,25,'Piernas'],[25,27,'Piernas'],[27,29,'Piernas'],[29,31,'Piernas'],[24,26,'Piernas'],[26,28,'Piernas'],[28,30,'Piernas'],[30,32,'Piernas']];
  const yaw=pose3DAngulos.yaw,pitch=pose3DAngulos.pitch,projected=new Map();
  for(const [index,p] of points){const x=p.x*Math.cos(yaw)-p.z*Math.sin(yaw),z=p.x*Math.sin(yaw)+p.z*Math.cos(yaw),y=p.y*Math.cos(pitch)-z*Math.sin(pitch),depth=p.y*Math.sin(pitch)+z*Math.cos(pitch);projected.set(index,{x,y,z:depth})}
  if(!projected.size){ctx.fillStyle='#64748b';ctx.font='13px system-ui';ctx.textAlign='center';ctx.fillText('No hay puntos 3D visibles para esta pose.',w/2,h/2);return}
- const xs=[...projected.values()].map(p=>p.x),ys=[...projected.values()].map(p=>p.y),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),scale=Math.min((w-42)/Math.max(maxX-minX,.2),(h-38)/Math.max(maxY-minY,.2)),cx=w/2,cy=h*.53;
+ // Margen para el volumen del maniquí (cabeza, brazos) alrededor de los puntos.
+ const h11=points.get(11),h12=points.get(12),anchoHombros=h11&&h12?Math.hypot(h11.x-h12.x,h11.y-h12.y,h11.z-h12.z):0,margen=Math.max(anchoHombros,.2)*.45;
+ const xs=[...projected.values()].map(p=>p.x),ys=[...projected.values()].map(p=>p.y),minX=Math.min(...xs)-margen,maxX=Math.max(...xs)+margen,minY=Math.min(...ys)-margen*.4,maxY=Math.max(...ys)+margen,scale=Math.min((w-24)/Math.max(maxX-minX,.2),(h-30)/Math.max(maxY-minY,.2)),cx=w/2,cy=h*.5;
  const xy=p=>({x:cx+(p.x-(minX+maxX)/2)*scale,y:cy-(p.y-(minY+maxY)/2)*scale});
- ctx.strokeStyle='#cbd5e1';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(12,h-16);ctx.lineTo(w-12,h-16);ctx.stroke();
- for(const [a,b,segment] of edges){const p=projected.get(a),q=projected.get(b);if(!p||!q)continue;const P=xy(p),Q=xy(q),reconstructed=points.get(a)?.reconstructed||points.get(b)?.reconstructed;ctx.beginPath();ctx.moveTo(P.x,P.y);ctx.lineTo(Q.x,Q.y);ctx.lineWidth=segment==='Tronco'?7:5;ctx.lineCap='round';ctx.setLineDash(reconstructed?[5,4]:[]);ctx.strokeStyle=segment==='Piernas'?'#94a3b8':colorSegmento3D(segment,registro);ctx.stroke()}ctx.setLineDash([]);
- for(const [index,p] of projected){const P=xy(p),reconstructed=points.get(index)?.reconstructed;ctx.beginPath();ctx.arc(P.x,P.y,index===0?5:3,0,Math.PI*2);ctx.fillStyle=index===0?colorSegmento3D('Cuello',registro):'#475569';ctx.fill();if(reconstructed){ctx.beginPath();ctx.arc(P.x,P.y,5,0,Math.PI*2);ctx.strokeStyle='#64748b';ctx.lineWidth=1;ctx.stroke()}}
+ const pies=[27,28,29,30,31,32].map(i=>projected.get(i)).filter(Boolean).map(xy),suelo=pies.length?Math.min(h-6,Math.max(...pies.map(q=>q.y))+6):h-16;
+ ctx.strokeStyle='#cbd5e1';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(12,suelo);ctx.lineTo(w-12,suelo);ctx.stroke();
+ // Maniquí con volumen: cabeza, tronco y extremidades siguen los puntos detectados;
+ // cada parte toma el color del semáforo según el riesgo de ese segmento.
+ const piezas=construirPiezasManiqui(projected,points);
+ dibujarManiqui(ctx,piezas,{aPantalla:xy,escala:scale,colorSegmento:segmento=>segmento==='Piernas'?'':colorSegmento3D(segmento,registro),puntos:projected,origen:points,suelo});
 }
 function conectarVisorPose3D(registro){
  dibujarVisorPose3D(registro);
@@ -1396,7 +1401,7 @@ function renderEstimacionesPose(registro){
   const valorValido=mayor.valor!==null&&mayor.valor!==''&&Number.isFinite(v);
   return '<li style="padding:10px;border:1px solid #e2e8f0;border-radius:8px"><b style="color:'+color+'">'+group.label+': '+(valorValido?v.toFixed(1):'—')+(valorValido?'°':'')+lado+'</b><br><small>'+escaparHTML(rango)+' · '+(enRango?'✔ En rango':'⚠ Fuera de rango óptimo')+'</small><br><small>'+group.items.length+' estimación(es)'+(revisada?' · revisión confirmada':' · pendiente de revisión')+'</small></li>';
  }).join('');
- const visor3D='<div class="pose-3d"><b>Visor 3D interactivo</b><p class="pose-3d-help">💡 Consejo de captura: 1 foto de perfil basta para RULA/REBA (el visor completa el lado oculto por simetría); para mayor precisión 3D podés sumar una 2.ª foto de frente o a 45°.</p><div class="pose-3d-controls"><button type="button" data-pose3d-view="front">Frente</button><button type="button" data-pose3d-view="profile">Perfil</button><button type="button" data-pose3d-view="top">Superior</button><button type="button" data-pose3d-view="iso">3D Isométrica</button></div><canvas id="pose3DCanvas" aria-label="Esqueleto 3D interactivo; arrastrá para rotar la postura"></canvas><p class="pose-3d-help">Arrastrá con mouse o dedo para rotar 360°. Los trazos punteados indican segmentos reconstruidos por simetría anatómica.</p></div>';
+ const visor3D='<div class="pose-3d"><b>Visor 3D interactivo</b><p class="pose-3d-help">💡 Consejo de captura: 1 foto de perfil basta para RULA/REBA (el visor completa el lado oculto por simetría); para mayor precisión 3D podés sumar una 2.ª foto de frente o a 45°.</p><div class="pose-3d-controls"><button type="button" data-pose3d-view="front">Frente</button><button type="button" data-pose3d-view="profile">Perfil</button><button type="button" data-pose3d-view="top">Superior</button><button type="button" data-pose3d-view="iso">3D Isométrica</button></div><canvas id="pose3DCanvas" aria-label="Maniquí 3D interactivo; arrastrá para rotar la postura"></canvas><p class="pose-3d-help">Arrastrá con mouse o dedo para rotar 360°. Las partes semitransparentes y los puntos huecos están reconstruidos por simetría anatómica. Color de cada parte: verde = en rango, ámbar = revisar, rojo = alto.</p></div>';
  const hayLandmarks3D=(Array.isArray(registro.worldLandmarks)&&registro.worldLandmarks.length)||(Array.isArray(registro.landmarks)&&registro.landmarks.length);
  const faltantes=Array.isArray(registro.puntosNoVisibles)?registro.puntosNoVisibles:[];
  const puntos=registro.puntosNoVisibles
