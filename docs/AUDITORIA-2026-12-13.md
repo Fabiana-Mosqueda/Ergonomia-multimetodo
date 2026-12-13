@@ -438,6 +438,15 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 |---|---|---|
 | ![Amarillo claro](ux/19-recomendaciones-amarillo-claro.png) | ![Amarillo oscuro](ux/20-recomendaciones-amarillo-oscuro.png) | ![Teléfono angosto](ux/21-tecnica-telefono-angosto.png) |
 
+### 7.3 sexies Muñeco de postura al convertir o abrir un caso — corregido
+**Commit:** `fix(postura): detectar la postura al convertir un hallazgo y al abrir un caso guardado`
+
+**Problema (ya estaba antes de la auditoría):**
+- Con "Convertir en Evaluación Técnica" la foto pasaba como evidencia, pero la detección de postura (silueta y visor 3D) no se ejecutaba: había que tocar "Detectar puntos anatómicos" a mano.
+- "Abrir caso guardado" intentaba detectar la postura con una variable inexistente (`evidencia`), lo que cortaba la apertura con un error.
+
+**Corrección:** ambos caminos detectan la postura de las fotos del caso, igual que al agregar una evidencia nueva. En la conversión se ejecuta recién cuando la conversión terminó y fue verificada, para no interferir con el guardado. Probado con una foto real de una persona: 33 puntos detectados, silueta y visor 3D visibles en los dos caminos.
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -513,6 +522,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3s | Muñeco de postura al convertir o abrir un caso | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | En la rama | ☐ Sí ☐ No |
 | D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
 | D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |

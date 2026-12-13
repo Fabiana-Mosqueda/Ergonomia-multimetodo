@@ -1464,6 +1464,7 @@ function renderPoseEvidence(){
   else if(stored){poseResultUI={evidenceId:stored.evidenciaId,message:mensajeEstadoPose(stored),landmarks:stored.landmarks||[]};$('poseDetectionStage').hidden=!poseResultUI.landmarks.length;$('poseDetectionStatus').textContent=poseResultUI.message;dibujarPoseGuardada(seleccionado,stored);renderEstimacionesPose(stored)}
   else{$('poseDetectionStage').hidden=true;$('poseDetectionStatus').textContent='Seleccioná Detectar para ejecutar el modelo.';poseResultUI=null;renderEstimacionesPose(null)}
 }
+function idsFotosEvidencia(){return (state.evidencias||[]).filter(e=>e.mime?.startsWith('image/')&&e.previewUrl&&!e.errorImportacion).map(e=>e.id)}
 async function detectarPoseAutomaticamente(evidenciaIds=[]){
  for(const id of evidenciaIds){
   const evidence=state.evidencias.find(item=>item.id===id&&item.mime?.startsWith('image/')&&item.previewUrl&&!item.errorImportacion);
@@ -1641,7 +1642,8 @@ async function abrirCasoGuardado(){
   const warnings=await reconstruirEvidencias(restored.assets||[]);
   estadoPersistencia(warnings.length?'Caso abierto con avisos: '+warnings.join(' '):'Caso guardado abierto. Las modificaciones se conservarán como borrador hasta volver a Guardar caso.');
   autosaveEnabled=true;render();
-  await detectarPoseAutomaticamente(evidencia?.id?[evidencia.id]:[]);
+  // Detecta la postura de las fotos que todavía no tienen estimación guardada.
+  await detectarPoseAutomaticamente(idsFotosEvidencia());
  }catch(error){autosaveEnabled=true;estadoPersistencia(mensajeErrorPersistencia(error))}
 }
 // Adaptador único entre el módulo LAF (script type=module independiente) y el
@@ -1668,6 +1670,9 @@ window.__LAF_BRIDGE_TECNICO__={
   estadoPersistencia(warnings.length?'Caso convertido; revisá la evidencia: '+warnings.join(' '):'Hallazgo preliminar convertido y guardado en Evaluación Técnica.');
   autosaveEnabled=true;render();
  },
+ // Se llama cuando la conversión terminó y fue verificada: la foto convertida
+ // pasa por la misma detección de postura que una evidencia nueva.
+ async detectarPosturaEvidencias(){await detectarPoseAutomaticamente(idsFotosEvidencia())},
  async leerBorradorDesdeIndexedDB(){const restored=await encolarOperacionPersistencia(()=>persistenciaCaso.loadDraft(state));return restored?.state||null}
 };
 async function reiniciarSinGuardar(){
@@ -2781,6 +2786,7 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
           resguardoPrevio: resultadoTx.resguardoPrevio
         });
         window.scrollTo({ top: 0, behavior: "smooth" });
+        bridge.detectarPosturaEvidencias?.().catch(() => {});
       }
     } catch (errConversion) {
       mostrarModalidad("PRELIMINAR");
