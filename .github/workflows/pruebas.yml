@@ -1,0 +1,25 @@
+name: Pruebas automáticas
+
+# Corre la suite (node --test) en cada push y pull request, para que un cambio
+# que rompa un cálculo (RULA, REBA, NIOSH) no llegue a producción sin aviso.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ejecutar pruebas
+        run: node --test

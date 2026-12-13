@@ -1028,7 +1028,7 @@ export function generarFichaAnalisisPreliminarHTML({
     .card.alerta { border-left-color: #dc2626; background: #fff5f5; }
     .card-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
     .tag { background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
-    .rec-box { background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px 12px; border-radius: 8px; margin: 8px 0; }
+    .rec-box { background: #fefce8; border: 1px solid #facc15; border-left: 4px solid #eab308; padding: 10px 12px; border-radius: 8px; margin: 8px 0; }
     .rec-box ul { margin: 4px 0 0 18px; padding: 0; }
     .limitacion { font-size: 12.5px; color: #475569; border-top: 1px dashed #cbd5e1; padding-top: 6px; margin-top: 8px; }
   </style>

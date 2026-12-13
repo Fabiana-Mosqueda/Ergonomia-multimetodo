@@ -40,11 +40,25 @@ Para levantamiento manual, el motor toma como referencia la **Ecuación NIOSH Re
 
 ## Verificación
 
-La suite automatizada de unidad e integración registra **211 pruebas aprobadas, 0 fallidas** en la última ejecución verificada. Se puede ejecutar con:
+La suite automatizada de unidad e integración registra **269 pruebas aprobadas, 0 fallidas** en la última ejecución verificada (13/12/2026). Se puede ejecutar con:
 
 ```bash
 node --test
 ```
+
+## Auditoría y cambios propuestos
+
+> Cambio hecho por Ivan con Claude — 13/12/2026.
+
+Se realizó una auditoría de código (responsive, organización, API de Gemini, seguridad, rendimiento, diseño y camino a PWA / Play Store). Se agregó un semáforo de riesgo (verde, ámbar, rojo) en los resultados de RULA, REBA y NIOSH, resultados más legibles (identificadores técnicos plegados, fechas dd/mm/aaaa) el botón del informe técnico destacado, un solo color para los botones principales, modo oscuro / claro, una barra de etapas para moverse por la evaluación y nombres de secciones más claros. El detalle, con ventajas y desventajas de cada cambio y una planilla para decidir cuáles aplicar, está en [`docs/AUDITORIA-2026-12-13.md`](docs/AUDITORIA-2026-12-13.md).
+
+Para levantar la app en local:
+
+```bash
+node --env-file=.env.local tools/serve-local.mjs
+```
+
+y abrir `http://127.0.0.1:8000/app/`. El archivo `.env.local` (excluido de Git) debe contener `GEMINI_API_KEY` para usar el análisis con IA; sin él, todo lo demás funciona.
 
 ## Estado y alcance
 
