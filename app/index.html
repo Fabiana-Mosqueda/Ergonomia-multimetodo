@@ -9,15 +9,18 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Ergonomía Multimétodo — MVP</title>
 <style>
-:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18212b;background:#f5f7fa}
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18212b;background:#f5f7fa;--accion:#075985;--accion-hover:#0b4a60;--secundario:#e9edf2;--secundario-hover:#dde4ea;--peligro:#b91c1c}
 body{margin:0}.wrap{max-width:1100px;margin:auto;padding:24px}
 header{background:#fff;border-bottom:1px solid #ddd}.brand{font-size:24px;font-weight:700}
 .card{background:#fff;border:1px solid #dfe4ea;border-radius:14px;padding:18px;margin:14px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 label{display:block;font-weight:600;margin:10px 0 5px}input,textarea,select,button{font:inherit}
 input,textarea,select{width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd3dc;border-radius:8px}
-button{border:0;border-radius:8px;padding:9px 13px;cursor:pointer;background:#18212b;color:#fff}
-button.secondary{background:#e9edf2;color:#18212b}.row{display:flex;gap:8px;flex-wrap:wrap}
+button{border:0;border-radius:8px;padding:9px 13px;cursor:pointer;background:var(--accion);color:#fff}
+button:hover:not(:disabled){background:var(--accion-hover)}button:disabled{opacity:.6;cursor:not-allowed}
+button.secondary{background:var(--secundario);color:#18212b}button.secondary:hover:not(:disabled){background:var(--secundario-hover)}
+/* Eliminar/quitar: texto rojo sin fondo, para reservar el rojo lleno al riesgo alto del semáforo. */
+button.danger{background:transparent;color:var(--peligro);border:1px solid #f3b4b4}button.danger:hover:not(:disabled){background:#fef2f2}.row{display:flex;gap:8px;flex-wrap:wrap}
 .item{border:1px solid #e0e5eb;border-radius:10px;padding:12px;margin-top:9px}.danger{background:#fee2e2;color:#991b1b}
 .badge{display:inline-block;padding:3px 7px;border-radius:999px;font-size:12px;font-weight:700}
 .propuesta{background:#dbeafe}.confirmado{background:#dcfce7}.evaluado{background:#e0f2fe;color:#075985}.pendiente{background:#fef3c7}.nd{background:#eee}.seguridad{background:#fee2e2}
@@ -45,7 +48,7 @@ small{color:#5d6975}
 .summary-counter b{display:block;font-size:12px;color:#475569}
 .direct-calc{border:2px solid #2563eb;background:#eff6ff;border-radius:14px;padding:16px;margin:14px 0}
 .direct-calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-.direct-calc-button{width:100%;min-height:48px;font-size:16px;font-weight:750;background:#075985;margin-top:12px}
+.direct-calc-button{width:100%;min-height:48px;font-size:16px;font-weight:750;background:var(--accion);margin-top:12px}
 .direct-calc-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
 .direct-calc-results:empty{display:none}
 .compact-review-item{padding:8px 10px;margin:6px 0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px}
@@ -93,8 +96,7 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 .riesgo-bajo .risk-pill{background:var(--riesgo-bajo)}.riesgo-medio .risk-pill{background:var(--riesgo-medio)}
 .riesgo-alto .risk-pill{background:var(--riesgo-alto)}.riesgo-muy-alto .risk-pill{background:var(--riesgo-muy-alto)}
 /* Informe técnico: es el entregable del profesional, se destaca como acción final. */
-.cta-informe{display:block;width:100%;min-height:52px;margin:12px 0 8px;font-size:17px;font-weight:800;background:#075985;color:#fff;box-shadow:0 2px 6px rgba(7,89,133,.25)}
-.cta-informe:hover{background:#0b4a60}.cta-informe:disabled{opacity:.7;cursor:progress}
+.cta-informe{display:block;width:100%;min-height:52px;margin:12px 0 8px;font-size:17px;font-weight:800;background:var(--accion);color:#fff;box-shadow:0 2px 6px rgba(7,89,133,.25)}.cta-informe:disabled{opacity:.7;cursor:progress}
 /* Detalle técnico plegable: identificadores y marcas de tiempo completas para trazabilidad. */
 .detalle-tecnico{margin-top:4px}.detalle-tecnico summary{cursor:pointer;font-size:12px;color:#64748b}.detalle-tecnico small{display:block;word-break:break-all;margin-top:4px}
 /* Casillas y opciones: no heredan el ancho completo de los campos de texto. */
@@ -108,7 +110,7 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <div id="demoBanner" class="demo-banner" hidden>CASO DEMO — datos ficticios</div>
 <section class="card">
 <h2>1. Caso y tarea</h2>
-<div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button type="button" id="demoCaseBtn" class="primary" style="background:#1d4ed8;font-weight:750">⚡ Cargar caso demo (Auditoría completa)</button><button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button><input id="caseJsonInput" type="file" accept=".json,application/json" hidden><span id="caseJsonStatus" class="ai-status" role="status" aria-live="polite"></span></div>
+<div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button type="button" id="demoCaseBtn" class="primary" style="font-weight:750">⚡ Cargar caso demo (Auditoría completa)</button><button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button><input id="caseJsonInput" type="file" accept=".json,application/json" hidden><span id="caseJsonStatus" class="ai-status" role="status" aria-live="polite"></span></div>
 <div class="grid">
 <div><label>Nombre del caso</label><input id="caso" placeholder="Ej. Distribución de alimentos"></div>
 <div><label>Tarea</label><input id="tarea" placeholder="Ej. Traslado de carro"></div>
@@ -401,7 +403,7 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <div id="summary"></div>
 <button id="technicalReportBtn" type="button" class="cta-informe">📄 Descargar informe técnico del caso</button>
 <div id="technicalReportStatus" class="ai-status" role="status" aria-live="polite"></div>
-<button id="exportBtn">Exportar JSON de datos (sin archivos)</button>
+<button id="exportBtn" class="secondary">Exportar JSON de datos (sin archivos)</button>
 <button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button>
 </section>
 </main>
@@ -1301,7 +1303,7 @@ function renderEstimacionesPose(registro){
  const status=registro.status;
  const angulos=Array.isArray(registro.angulos)?registro.angulos:[];
  const pendientes=angulos.filter(item=>item.estadoRevision!=='REVISION_CONFIRMADA_2D');
- const botonTodos=pendientes.length?'<label style="display:block;margin-top:10px"><input type="checkbox" data-review-estimates-confirmation="'+escaparHTML(registro.evidenciaId)+'"> Revisé las estimaciones 2D y los supuestos</label><button type="button" disabled data-review-all-pose-estimates="'+escaparHTML(registro.evidenciaId)+'" style="margin:10px 0;background:#075985;font-weight:750">✔ Confirmar todos los ángulos 2D detectados</button>':'';
+ const botonTodos=pendientes.length?'<label style="display:block;margin-top:10px"><input type="checkbox" data-review-estimates-confirmation="'+escaparHTML(registro.evidenciaId)+'"> Revisé las estimaciones 2D y los supuestos</label><button type="button" disabled data-review-all-pose-estimates="'+escaparHTML(registro.evidenciaId)+'" style="margin:10px 0;font-weight:750">✔ Confirmar todos los ángulos 2D detectados</button>':'';
  const tonos={ok:'#16a34a',warn:'#d97706',high:'#dc2626',neutral:'#94a3b8'};
  const grupos=[
   {label:'Tronco',match:key=>String(key||'').includes('.tronco.')},
@@ -2396,19 +2398,19 @@ inicializarPersistencia();
     border: 2px solid #cbd5e1; border-radius: 12px; padding: 14px 16px;
     background: #ffffff; cursor: pointer; text-align: left; transition: all 0.15s ease;
   }
-  .laf-btn-modalidad:hover { border-color: #0284c7; }
+  .laf-btn-modalidad:hover { border-color: #075985; }
   .laf-btn-modalidad.activa {
-    border-color: #0284c7; background: #f0f9ff;
+    border-color: #075985; background: #f0f9ff;
     box-shadow: 0 4px 14px rgba(2,132,199,0.12);
   }
   .laf-btn-modalidad strong { display: block; font-size: 16px; color: #0f172a; margin-bottom: 4px; }
   .laf-btn-modalidad span { display: block; font-size: 13px; color: #475569; font-weight: 400; }
   #lafSeccionPreliminar {
-    border: 2px solid #0284c7; border-radius: 14px; background: #ffffff;
+    border: 2px solid #075985; border-radius: 14px; background: #ffffff;
     padding: 20px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(15,23,42,0.06);
   }
   .laf-tarjeta-hallazgo {
-    border: 1px solid #cbd5e1; border-left: 6px solid #0284c7; border-radius: 10px;
+    border: 1px solid #cbd5e1; border-left: 6px solid #075985; border-radius: 10px;
     padding: 16px; margin-top: 14px; background: #ffffff;
   }
   .laf-tarjeta-hallazgo.prioritaria { border-left-color: #dc2626; background: #fff5f5; }
@@ -2417,11 +2419,11 @@ inicializarPersistencia();
     color: #991b1b; padding: 12px 14px; border-radius: 8px; margin-top: 12px; font-size: 13.5px;
   }
   .laf-procesando-box {
-    background: #eff6ff; border: 1px solid #bfdbfe; border-left: 5px solid #0284c7;
+    background: #eff6ff; border: 1px solid #bfdbfe; border-left: 5px solid #075985;
     color: #1e3a8a; padding: 12px 14px; border-radius: 8px; margin-top: 12px; font-size: 13.5px; font-weight: 600;
   }
   .laf-banner-origen {
-    background: #f0f9ff; border: 1px solid #bae6fd; border-left: 5px solid #0284c7;
+    background: #f0f9ff; border: 1px solid #bae6fd; border-left: 5px solid #075985;
     color: #0c4a6e; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px;
   }
   body.laf-modo-preliminar-activo .laf-bloque-evaluacion-tecnica { display: none !important; }
@@ -2774,7 +2776,7 @@ import {
           <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="secondary" data-guardar-pre="${idx}">💾 Guardar hallazgo preliminar</button>
             <button type="button" class="secondary" data-descartar-pre="${idx}">✖ Descartar hallazgo</button>
-            <button type="button" style="background:#0f172a;color:#fff;font-weight:700" data-convertir-tec="${idx}">
+            <button type="button" style="font-weight:700" data-convertir-tec="${idx}">
               📐 ${yaFueConvertido ? "Abrir caso técnico existente →" : "Convertir en Evaluación Técnica →"}
             </button>
           </div>
@@ -3021,7 +3023,7 @@ import {
         </div>
 
         <div style="margin-top:14px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
-          <button type="button" id="lafBtnEjecutarPre" style="background:#0284c7;color:#fff;font-weight:700;padding:10px 18px;border-radius:8px;border:none;cursor:pointer" disabled>
+          <button type="button" id="lafBtnEjecutarPre" style="font-weight:700;padding:10px 18px;border-radius:8px;border:none;cursor:pointer" disabled>
             🔍 Analizar fotografía (Orientación preliminar)
           </button>
           <button type="button" id="lafBtnLimpiarPre" class="danger" hidden>
