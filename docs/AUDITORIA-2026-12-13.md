@@ -388,6 +388,35 @@ Detalles:
 |---|---|
 | Se reconoce de inmediato qué es la acción principal; el rojo conserva su significado de riesgo. Cambiar la marca es editar una variable. | Los controles del visor 3D y las tarjetas de modo conservan su estilo propio (no son acciones). El selector de fechas sigue mostrando el formato del navegador (D5). |
 
+### 7.3 ter Modo oscuro, barra de etapas y nombres — aplicado en esta rama
+**Commit:** `feat(ui): modo oscuro/claro, barra de etapas y nombres de secciones`
+**Archivo:** `app/index.html` (estilos, encabezado, títulos de secciones y un script corto al final; ninguna lógica de cálculo).
+
+**Modo oscuro / claro.** Botón "🌙 Modo oscuro / ☀️ Modo claro" en el encabezado. La primera vez sigue la preferencia del sistema; después recuerda la elección del usuario (`localStorage`, clave `ergo-tema`). Los colores salen de variables CSS (`--fondo`, `--superficie`, `--texto`, `--borde`…), así un cambio de marca se hace en un solo lugar. El semáforo conserva sus colores en ambos modos y también cambia el color de la barra del navegador en el celular.
+
+**Barra de etapas (D1, versión simple).** Barra fija arriba con "Caso · Evidencia · Exposición · Posturas · Validación · Factores 886 · Seguridad · Datos · Métodos · Seguimiento · 📄 Informe". Un toque lleva a la sección (y la abre si estaba plegada); la etapa visible se marca en azul. No muestra todavía si cada etapa está completa. Se oculta en el modo preliminar.
+
+**Nombres.**
+- El título de la pestaña pasa de "… — MVP" a "Ergonomía Multimétodo".
+- Los títulos de las secciones quedan fijos en el HTML y numerados (1. Caso y tarea … 10. Seguimiento longitudinal). Antes se renombraban con JavaScript al cargar la página, lo que producía un "salto" de texto y duplicaba los nombres en dos lugares.
+- El botón nativo de elegir archivo tiene el mismo estilo que los secundarios. Su texto ("Choose File" / "Elegir archivo") y el formato del selector de fechas los pone el navegador según su idioma: en un navegador en español ya aparecen en español (D5 sigue pendiente para una zona de carga propia).
+
+Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos modos: sin errores de consola, el modo elegido persiste al recargar, la barra marca la etapa correcta. 269/269 pruebas pasan.
+
+| Inicio oscuro (celular) | Inicio claro (celular) | Seguimiento oscuro (celular) |
+|---|---|---|
+| ![Oscuro](ux/13-oscuro-inicio-movil.png) | ![Claro](ux/14-claro-inicio-movil.png) | ![Seguimiento](ux/17-oscuro-seguimiento-movil.png) |
+
+| Resultados oscuro (escritorio) | Resultados claro (escritorio) |
+|---|---|
+| ![Resultados oscuro](ux/15-oscuro-resultados-escritorio.png) | ![Resultados claro](ux/16-claro-resultados-escritorio.png) |
+
+![Barra de etapas](ux/18-barra-etapas-escritorio.png)
+
+| Ventajas | Desventajas |
+|---|---|
+| Uso cómodo en planta o de noche; orientación inmediata en una página muy larga; nombres estables. | El modo oscuro necesita reglas para algunos estilos escritos "en línea" en el HTML (se resolvieron con selectores de atributo); si se agregan nuevos estilos en línea hay que revisarlos en oscuro. En el celular la barra ocupa una fila más de pantalla. |
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -395,7 +424,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 |---|---|
 | ![Encabezado y etapas](ux/04-maqueta-encabezado-etapas-movil.png) | ![Informe destacado](ux/05-maqueta-informe-destacado-movil.png) |
 
-**D1. Barra de etapas fija.** Con el caso demo la página mide ~14.000 px de alto en el celular. Una barra arriba con el estado de cada etapa ("✓ Caso · ✓ Evidencia · Métodos · Informe") permite saltar y ver el avance.
+**D1. Barra de etapas fija** (✅ aplicada en versión simple, sin estado de avance; ver 7.3 ter). Con el caso demo la página mide ~14.000 px de alto en el celular. Una barra arriba con el estado de cada etapa ("✓ Caso · ✓ Evidencia · Métodos · Informe") permite saltar y ver el avance.
 | Ventajas | Desventajas |
 |---|---|
 | Orientación inmediata; menos desplazamiento. | Hay que calcular el estado real de cada etapa (hoy la maqueta lo simula). En el celular el encabezado fijo + la barra ocupan ~25 % de la pantalla: conviene achicar el encabezado al desplazarse. |
@@ -459,7 +488,9 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | P6 | Más métodos (OWAS, OCRA, Strain Index, Snook-Ciriello) | Producto | Propuesto | ☐ Sí ☐ No |
 | P7 | Funcionamiento sin conexión | Producto | Propuesto | ☐ Sí ☐ No |
 | 7.2 | Semáforo de riesgo y casillas alineadas | Diseño | En la rama | ☐ Sí ☐ No |
-| D1 | Barra de etapas fija | Diseño | Maqueta | ☐ Sí ☐ No |
+| D1 | Barra de etapas fija (sin estado de avance) | Diseño | En la rama | ☐ Sí ☐ No |
+| D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
+| D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
 | D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |
 | D4 | Un solo color de acción principal | Diseño | En la rama | ☐ Sí ☐ No |

@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#075985">
+<script>
+// Tema claro/oscuro (Ivan con Claude, 13/12/2026): preferencia guardada o la del sistema.
+(function(){try{var t=localStorage.getItem('ergo-tema');if(t!=='claro'&&t!=='oscuro')t=matchMedia('(prefers-color-scheme: dark)').matches?'oscuro':'claro';document.documentElement.dataset.tema=t;}catch(e){document.documentElement.dataset.tema='claro';}})();
+</script>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<title>Ergonomía Multimétodo — MVP</title>
+<title>Ergonomía Multimétodo</title>
 <style>
 :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18212b;background:#f5f7fa;--accion:#075985;--accion-hover:#0b4a60;--secundario:#e9edf2;--secundario-hover:#dde4ea;--peligro:#b91c1c}
 body{margin:0}.wrap{max-width:1100px;margin:auto;padding:24px}
@@ -99,16 +103,81 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 .cta-informe{display:block;width:100%;min-height:52px;margin:12px 0 8px;font-size:17px;font-weight:800;background:var(--accion);color:#fff;box-shadow:0 2px 6px rgba(7,89,133,.25)}.cta-informe:disabled{opacity:.7;cursor:progress}
 /* Detalle técnico plegable: identificadores y marcas de tiempo completas para trazabilidad. */
 .detalle-tecnico{margin-top:4px}.detalle-tecnico summary{cursor:pointer;font-size:12px;color:#64748b}.detalle-tecnico small{display:block;word-break:break-all;margin-top:4px}
+
+/* Barra de etapas (Ivan con Claude, 13/12/2026): acceso rápido a cada sección de la evaluación técnica. */
+.header-fila{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tema-btn{flex:0 0 auto;font-size:14px;padding:7px 11px;white-space:nowrap}
+.barra-etapas{position:sticky;top:0;z-index:40;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:4px 0 2px;background:var(--fondo);scrollbar-width:thin}
+.barra-etapas a{flex:0 0 auto;text-decoration:none;font-size:13px;font-weight:700;padding:6px 11px;border-radius:999px;background:var(--superficie);border:1px solid var(--borde);color:var(--texto-suave)}
+.barra-etapas a:hover{border-color:var(--accion)}
+.barra-etapas a.actual{background:var(--accion);border-color:var(--accion);color:#fff}
+.barra-etapas a.etapa-informe{border-color:var(--accion);color:var(--accion)}
+body.laf-modo-preliminar-activo .barra-etapas{display:none}
+section[id^="etapa-"]{scroll-margin-top:56px}
+/* Multiplicadores NIOSH */
+.niosh-chip{border:1px solid var(--borde-fuerte);border-radius:999px;padding:3px 8px}
+.niosh-chip-critico{background:#fef3c7;border-color:#d97706;color:#92400e}
+/* Selector de archivos nativo con el estilo de botón secundario. */
+input[type=file]::file-selector-button{font:inherit;border:0;border-radius:8px;padding:7px 11px;margin-right:10px;cursor:pointer;background:var(--secundario);color:var(--texto)}
+
+/* ===== Tema claro / oscuro ===== */
+:root{--fondo:#f5f7fa;--superficie:#ffffff;--superficie-2:#f8fafc;--borde:#dfe4ea;--borde-fuerte:#cbd3dc;--texto:#18212b;--texto-suave:#5d6975}
+html[data-tema="oscuro"]{color-scheme:dark;--fondo:#0e151c;--superficie:#16202a;--superficie-2:#1b2733;--borde:#2a3846;--borde-fuerte:#3a4b5c;--texto:#e4ecf2;--texto-suave:#9fb1c1;
+ --accion:#0b6f9e;--accion-hover:#0d82b8;--secundario:#263441;--secundario-hover:#2f3f4e;--peligro:#f08a8a;
+ --riesgo-bajo:#1f9d55;--riesgo-bajo-bg:#10261a;--riesgo-medio:#c2690f;--riesgo-medio-bg:#2b1e0d;--riesgo-alto:#d03a3a;--riesgo-alto-bg:#2e1515;--riesgo-muy-alto:#9b2c2c;--riesgo-muy-alto-bg:#341010;
+ background:var(--fondo);color:var(--texto)}
+html[data-tema="oscuro"] body{background:var(--fondo);color:var(--texto)}
+html[data-tema="oscuro"] header{background:var(--superficie);border-bottom-color:var(--borde)}
+html[data-tema="oscuro"] .card,html[data-tema="oscuro"] .pose-3d,html[data-tema="oscuro"] .pose-angle-control{background:var(--superficie);border-color:var(--borde)}
+html[data-tema="oscuro"] .item,html[data-tema="oscuro"] .summary-counter,html[data-tema="oscuro"] .compact-review-details,html[data-tema="oscuro"] .ai-box,html[data-tema="oscuro"] .result:not([class*="riesgo-"]){background:var(--superficie-2);border-color:var(--borde)}
+html[data-tema="oscuro"] input,html[data-tema="oscuro"] textarea,html[data-tema="oscuro"] select{background:#0f1922;color:var(--texto);border-color:var(--borde-fuerte)}
+html[data-tema="oscuro"] input::placeholder,html[data-tema="oscuro"] textarea::placeholder{color:#7a8b9a}
+html[data-tema="oscuro"] button.secondary{color:var(--texto)}
+html[data-tema="oscuro"] button.danger{border-color:#6b2b2b}html[data-tema="oscuro"] button.danger:hover:not(:disabled){background:#2e1515}
+html[data-tema="oscuro"] small,html[data-tema="oscuro"] .summary-counter b,html[data-tema="oscuro"] .pose-legend,html[data-tema="oscuro"] .compact-hint,html[data-tema="oscuro"] .detalle-tecnico summary{color:var(--texto-suave)}
+html[data-tema="oscuro"] .direct-calc{background:#112130;border-color:#1f5f86}
+html[data-tema="oscuro"] .derived{background:#122233;border-left-color:#3b82f6}
+html[data-tema="oscuro"] .demo-banner{background:#3a2e0c;color:#fde68a}
+html[data-tema="oscuro"] .danger{background:#2e1515;color:#fca5a5}
+html[data-tema="oscuro"] .propuesta{background:#1e3a5f;color:#dbeafe}html[data-tema="oscuro"] .confirmado{background:#14532d;color:#dcfce7}
+html[data-tema="oscuro"] .evaluado{background:#0c4a6e;color:#e0f2fe}html[data-tema="oscuro"] .pendiente{background:#4a3a0c;color:#fef3c7}
+html[data-tema="oscuro"] .nd{background:#2a3846;color:var(--texto)}html[data-tema="oscuro"] .seguridad{background:#4c1d1d;color:#fee2e2}
+html[data-tema="oscuro"] .niosh-chip-critico{background:#3a2e0c;border-color:#d97706;color:#fde68a}
+html[data-tema="oscuro"] .pose-3d canvas{background:radial-gradient(ellipse at center,#e8eef3 0,#cfd9e2 100%)}
+html[data-tema="oscuro"] .measure-box{background:var(--superficie);color:var(--texto)}
+html[data-tema="oscuro"] a{color:#7cc4e8}
+html[data-tema="oscuro"] .barra-etapas a.actual{color:#fff}
+html[data-tema="oscuro"] .result[class*="riesgo-"] .item{background:transparent}
+/* Modo preliminar en oscuro */
+html[data-tema="oscuro"] .laf-btn-modalidad{background:var(--superficie);border-color:var(--borde-fuerte)}
+html[data-tema="oscuro"] .laf-btn-modalidad.activa{background:#112130;border-color:#1f7fae}
+html[data-tema="oscuro"] .laf-btn-modalidad strong{color:var(--texto)}html[data-tema="oscuro"] .laf-btn-modalidad span{color:var(--texto-suave)}
+html[data-tema="oscuro"] #lafSeccionPreliminar,html[data-tema="oscuro"] .laf-tarjeta-hallazgo{background:var(--superficie);border-color:var(--borde-fuerte)}
+html[data-tema="oscuro"] #lafSeccionPreliminar{border-color:#1f7fae}
+html[data-tema="oscuro"] .laf-tarjeta-hallazgo{border-left-color:#1f7fae}
+html[data-tema="oscuro"] .laf-tarjeta-hallazgo.prioritaria{background:#2e1515;border-left-color:#dc2626}
+html[data-tema="oscuro"] .laf-error-ia{background:#2e1515;border-color:#6b2b2b;color:#fca5a5}
+html[data-tema="oscuro"] .laf-procesando-box,html[data-tema="oscuro"] .laf-banner-origen{background:#112130;border-color:#1f5f86;color:#bfe3f5}
+html[data-tema="oscuro"] #lafSeccionPreliminar h2,html[data-tema="oscuro"] #lafSeccionPreliminar h3,html[data-tema="oscuro"] #lafSeccionPreliminar h4,html[data-tema="oscuro"] .laf-tarjeta-hallazgo strong{color:var(--texto)!important}
+/* Fondos y textos fijos en línea dentro de plantillas: se adaptan sin tocar la lógica. */
+html[data-tema="oscuro"] [style*="background:#f8fafc"],html[data-tema="oscuro"] [style*="background: #f8fafc"],html[data-tema="oscuro"] [style*="background:#fff"],html[data-tema="oscuro"] [style*="background: #fff"]{background:var(--superficie-2)!important;border-color:var(--borde)!important}
+html[data-tema="oscuro"] [style*="background:#f0fdf4"]{background:#10261a!important;border-color:#1f5c37!important}
+html[data-tema="oscuro"] [style*="color:#0f172a"],html[data-tema="oscuro"] [style*="color: #0f172a"],html[data-tema="oscuro"] [style*="color:#334155"],html[data-tema="oscuro"] [style*="color: #334155"]{color:var(--texto)!important}
+html[data-tema="oscuro"] [style*="color:#475569"],html[data-tema="oscuro"] [style*="color: #475569"],html[data-tema="oscuro"] [style*="color:#526174"],html[data-tema="oscuro"] [style*="color: #64748b"],html[data-tema="oscuro"] [style*="color:#64748b"]{color:var(--texto-suave)!important}
+html[data-tema="oscuro"] [style*="color:#166534"]{color:#86efac!important}
+html[data-tema="oscuro"] [style*="color:#991b1b"],html[data-tema="oscuro"] [style*="color: #991b1b"]{color:#fca5a5!important}
+
+html[data-tema="oscuro"] .barra-etapas a.etapa-informe{color:#7cc4e8;border-color:#1f5f86}
 /* Casillas y opciones: no heredan el ancho completo de los campos de texto. */
 input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-align:middle;margin:0 8px 0 0;padding:0;accent-color:#075985;transform:scale(1.2)}
 
 </style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand">Ergonomía Multimétodo</div><small>La IA propone · el algoritmo calcula · el profesional valida</small></div></header>
+<header><div class="wrap header-fila"><div><div class="brand">Ergonomía Multimétodo</div><small>La IA propone · el algoritmo calcula · el profesional valida</small></div><button type="button" id="temaBtn" class="tema-btn secondary" aria-pressed="false" title="Cambiar entre modo claro y oscuro">🌙 Modo oscuro</button></div></header>
 <main class="wrap">
 <div id="demoBanner" class="demo-banner" hidden>CASO DEMO — datos ficticios</div>
-<section class="card">
+<section class="card" id="etapa-caso" data-etapa="Caso">
 <h2>1. Caso y tarea</h2>
 <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button type="button" id="demoCaseBtn" class="primary" style="font-weight:750">⚡ Cargar caso demo (Auditoría completa)</button><button type="button" class="secondary import-json-trigger">📂 Importar caso JSON</button><input id="caseJsonInput" type="file" accept=".json,application/json" hidden><span id="caseJsonStatus" class="ai-status" role="status" aria-live="polite"></span></div>
 <div class="grid">
@@ -156,7 +225,7 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <div id="persistenceWarning" class="ai-status" role="alert" aria-live="assertive" hidden></div>
 </section>
 
-<section class="card">
+<section class="card" id="etapa-evidencia" data-etapa="Evidencia">
 <h2>2. Evidencia</h2>
 <p><small>Una tarea puede tener varias evidencias. La evidencia no es una medición.</small></p>
 <div class="grid">
@@ -196,8 +265,8 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 </div>
 </section>
 
-<section class="card guided-analysis">
-<h2>3. Exposición</h2>
+<section class="card guided-analysis" id="etapa-exposicion" data-etapa="Exposición">
+<h2>3. Exposición — solo si hace falta cuantificar</h2>
 <p><small>La exposición describe cuánto, con qué frecuencia y durante qué período aparece una demanda. No es todavía un dato de cálculo RULA/REBA/NIOSH.</small></p>
 <div class="grid">
 <div><label>Evento / acción repetida</label><input id="expEvento" placeholder="Ej. Acceso al accesorio/canasto de limpieza"></div>
@@ -215,14 +284,14 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <div id="exposureList"></div>
 </section>
 
-<section class="card guided-analysis">
-<h2>4. Posturas confirmadas</h2>
+<section class="card guided-analysis" id="etapa-posturas" data-etapa="Posturas">
+<h2>4. Posturas — solo si se mide</h2>
 <p><small>Una postura confirmada es una representación de la evidencia validada por el profesional. No calcula ningún método por sí sola.</small></p>
 <div id="posturasConfirmadasList"></div>
 </section>
 
-<section class="card guided-analysis">
-<h2>5. Observaciones, manifestaciones y dudas</h2>
+<section class="card guided-analysis" id="etapa-validacion" data-etapa="Validación">
+<h2>5. Validación profesional</h2>
 <p><small>La observación puede ser observada, estimada o no determinable. Una manifestación del trabajador no se convierte directamente en un dato de cálculo.</small></p>
 <button type="button" id="confirmAllObservationsBtn" class="direct-calc-button">✔ Confirmar todas las observaciones y factores 886 propuestos</button>
 <div id="obsList"></div>
@@ -247,8 +316,8 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 </details>
 </section>
 
-<section class="card guided-analysis">
-<h2>6. Factores de riesgo — Res. SRT 886/2015</h2>
+<section class="card guided-analysis" id="etapa-factores" data-etapa="Factores 886">
+<h2>6. Factores 886</h2>
 <p><small>La Planilla 1 identifica A–I. La confirmación, modificación o rechazo queda en manos del profesional.</small></p>
 <button type="button" id="confirmAllFactorsBtn" class="direct-calc-button">✔ Confirmar todas las observaciones y factores 886 propuestos</button>
 <div class="grid">
@@ -258,8 +327,8 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <button id="addFactorBtn">Agregar factor</button><div id="factorList"></div><p id="suggestions"><small>Las sugerencias de método son orientativas.</small></p>
 </section>
 
-<section class="card guided-analysis">
-<h2>7. Condiciones de seguridad</h2>
+<section class="card guided-analysis" id="etapa-seguridad" data-etapa="Seguridad">
+<h2>7. Seguridad — solo si aplica</h2>
 <p><small>Se mantienen separadas de los factores ergonómicos y de sus cálculos.</small></p>
 <div class="grid">
 <div><label>Condición</label><input id="seguridad" placeholder="Ej. rueda dañada / riesgo de caída / obstáculo"></div>
@@ -267,8 +336,8 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 </div>
 <button id="addSegBtn">Agregar condición</button><div id="segList"></div>
 </section>
-<section class="card guided-method">
-<h2>8. Datos confirmados</h2>
+<section class="card guided-method" id="etapa-datos" data-etapa="Datos">
+<h2>8. Datos para el método</h2>
 <p><small>Solo datos confirmados alimentan cálculos. La fuente puede ser observación, medición instrumental o documentación.</small></p>
 <div class="grid">
 <div><label>Dato</label><input id="datoNombre" placeholder="Ej. Peso de la carga"></div>
@@ -280,8 +349,8 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <div id="dataList"></div>
 </section>
 
-<section class="card guided-method">
-<h2>9. Aplicabilidad, métodos y trazabilidad normativa</h2>
+<section class="card guided-method" id="etapa-metodos" data-etapa="Métodos">
+<h2>9. Método y resultado</h2>
 <details style="margin-top:12px"><summary><b>Ver detalle técnico individual y reglas de aplicabilidad</b></summary>
 <div class="ai-box"><strong>Motor de aplicabilidad</strong><p><small>El motor no puntúa ni decide. Consulta reglas técnicas y muestra métodos potencialmente pertinentes, datos faltantes y exclusiones para revisión profesional.</small></p><div id="applicabilityList"></div></div>
 <details style="margin-top:12px"><summary><b>Catálogo normativo consultado</b></summary><div id="normativeList" class="item"></div></details>
@@ -376,7 +445,7 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 </div></details>
 </section>
 
-<section class="card guided-result">
+<section class="card guided-result" id="etapa-seguimiento" data-etapa="Seguimiento">
 <h2>10. Seguimiento longitudinal</h2>
 <p><small>Cada cálculo se registra como una ejecución fechada independiente. Seleccioná una evaluación base al registrar una acción o al vincular una reevaluación. La comparación usa los snapshots guardados y no vuelve a calcular los métodos.</small></p>
 <div class="grid">
@@ -1441,7 +1510,7 @@ function val(id){return Number($(id).value)}
 function escaparHTML(valor){return String(valor??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function mostrarMultiplicadoresNIOSH(detalle={}){
  const items=multiplicadoresNIOSH(detalle),critico=diagnosticoCuelloBotellaNIOSH(detalle);
- return '<div class="niosh-multipliers" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0" aria-label="Multiplicadores NIOSH">'+items.map(item=>'<span style="border:1px solid #cbd5e1;border-radius:999px;padding:3px 8px'+(critico?.codigo===item.codigo?';background:#fef3c7;border-color:#d97706;color:#92400e':'')+'"><b>'+item.codigo+'</b> '+formatearNIOSH(item.valor)+'</span>').join('')+'</div>'+(critico?'<small><b>Cuello de botella:</b> '+critico.codigo+' = '+formatearNIOSH(critico.valor)+' ('+escaparHTML(critico.contexto)+'). '+escaparHTML(critico.sugerencia)+'</small>':'');
+ return '<div class="niosh-multipliers" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0" aria-label="Multiplicadores NIOSH">'+items.map(item=>'<span class="niosh-chip'+(critico?.codigo===item.codigo?' niosh-chip-critico':'')+'"><b>'+item.codigo+'</b> '+formatearNIOSH(item.valor)+'</span>').join('')+'</div>'+(critico?'<small><b>Cuello de botella:</b> '+critico.codigo+' = '+formatearNIOSH(critico.valor)+' ('+escaparHTML(critico.contexto)+'). '+escaparHTML(critico.sugerencia)+'</small>':'');
 }
 function actualizarCamposCaso(){state.caso=$('caso').value;state.tarea=$('tarea').value;state.contexto=$('contexto').value;for(const key of ['empresa','cuit','sector','trabajador','profesional','matricula'])state[key]=$(key).value;state.actualizadoEn=new Date().toISOString()}
 function cargarCamposCasoEnFormulario(){for(const key of ['caso','tarea','contexto','empresa','cuit','sector','trabajador','profesional','matricula'])if($(key))$(key).value=state[key]||''}
@@ -2358,21 +2427,7 @@ function activarModoCompacto(){
     h.title='Abrir/cerrar';
     h.addEventListener('click',()=>sec.classList.toggle('compacto-cerrado'));
   });
-  const titulos=[...document.querySelectorAll('section h2')];
-  titulos.forEach(h=>{
-    const t=h.textContent.trim();
-    const cambios={
-      '3. Exposición':'3. Exposición — solo si hace falta cuantificar',
-      '4. Posturas confirmadas':'4. Posturas — solo si se mide',
-      '5. Observaciones, manifestaciones y dudas':'5. Validación profesional',
-      '6. Factores de riesgo — Res. SRT 886/2015':'6. Factores 886',
-      '7. Condiciones de seguridad':'7. Seguridad — solo si aplica',
-      '8. Datos confirmados':'8. Datos para el método',
-      '9. Aplicabilidad, métodos y trazabilidad normativa':'9. Método y resultado',
-      '10. Estado del caso':'10. Cierre'
-    };
-    if(cambios[t])h.textContent=cambios[t];
-  });
+  // Los nombres definitivos de cada sección están en el HTML (ver data-etapa).
   // Por defecto solo dejamos abierta la validación; el resto se abre cuando hace falta.
   secciones.forEach(sec=>{
     const t=sec.querySelector('h2')?.textContent||'';
@@ -3310,5 +3365,45 @@ import {
 })();
 </script>
 <!-- FIN_PURGA_PRELIMINAR -->
+
+<script>
+// Tema claro/oscuro y barra de etapas (Ivan con Claude, 13/12/2026). Solo presentación: no toca datos del caso.
+(function(){
+  var raiz=document.documentElement,btn=document.getElementById('temaBtn'),meta=document.querySelector('meta[name="theme-color"]');
+  function aplicar(tema){
+    raiz.dataset.tema=tema;
+    if(btn){btn.textContent=tema==='oscuro'?'☀️ Modo claro':'🌙 Modo oscuro';btn.setAttribute('aria-pressed',String(tema==='oscuro'));}
+    if(meta)meta.setAttribute('content',tema==='oscuro'?'#0e151c':'#075985');
+  }
+  aplicar(raiz.dataset.tema==='oscuro'?'oscuro':'claro');
+  if(btn)btn.addEventListener('click',function(){
+    var nuevo=raiz.dataset.tema==='oscuro'?'claro':'oscuro';
+    aplicar(nuevo);
+    try{localStorage.setItem('ergo-tema',nuevo);}catch(e){}
+  });
+
+  var secciones=[].slice.call(document.querySelectorAll('section[data-etapa]'));
+  var primera=secciones[0];
+  if(!primera)return;
+  var nav=document.createElement('nav');
+  nav.className='barra-etapas';nav.setAttribute('aria-label','Etapas de la evaluación técnica');
+  secciones.forEach(function(sec){
+    var a=document.createElement('a');a.href='#'+sec.id;a.textContent=sec.dataset.etapa;
+    a.addEventListener('click',function(ev){ev.preventDefault();sec.classList.remove('compacto-cerrado');sec.scrollIntoView({behavior:'smooth',block:'start'});});
+    nav.appendChild(a);
+  });
+  var informe=document.createElement('a');informe.href='#technicalReportBtn';informe.className='etapa-informe';informe.textContent='📄 Informe';
+  informe.addEventListener('click',function(ev){ev.preventDefault();var b=document.getElementById('technicalReportBtn');if(b){b.scrollIntoView({behavior:'smooth',block:'center'});b.focus({preventScroll:true});}});
+  nav.appendChild(informe);
+  primera.parentNode.insertBefore(nav,primera);
+  if('IntersectionObserver' in window){
+    var enlaces=[].slice.call(nav.querySelectorAll('a[href^="#etapa-"]'));
+    var obs=new IntersectionObserver(function(entradas){
+      entradas.forEach(function(e){if(!e.isIntersecting)return;enlaces.forEach(function(a){var activo=a.getAttribute('href')==='#'+e.target.id;a.classList.toggle('actual',activo);if(activo&&a.scrollIntoView)nav.scrollLeft=a.offsetLeft-nav.clientWidth/2+a.clientWidth/2;});});
+    },{rootMargin:'-45% 0px -50% 0px'});
+    secciones.forEach(function(sec){obs.observe(sec);});
+  }
+})();
+</script>
 </body>
 </html>

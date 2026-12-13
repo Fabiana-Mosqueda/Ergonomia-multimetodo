@@ -50,7 +50,7 @@ node --test
 
 > Cambio hecho por Ivan con Claude — 13/12/2026.
 
-Se realizó una auditoría de código (responsive, organización, API de Gemini, seguridad, rendimiento, diseño y camino a PWA / Play Store). Se agregó un semáforo de riesgo (verde, ámbar, rojo) en los resultados de RULA, REBA y NIOSH, resultados más legibles (identificadores técnicos plegados, fechas dd/mm/aaaa) y el botón del informe técnico destacado. El detalle, con ventajas y desventajas de cada cambio y una planilla para decidir cuáles aplicar, está en [`docs/AUDITORIA-2026-12-13.md`](docs/AUDITORIA-2026-12-13.md).
+Se realizó una auditoría de código (responsive, organización, API de Gemini, seguridad, rendimiento, diseño y camino a PWA / Play Store). Se agregó un semáforo de riesgo (verde, ámbar, rojo) en los resultados de RULA, REBA y NIOSH, resultados más legibles (identificadores técnicos plegados, fechas dd/mm/aaaa) el botón del informe técnico destacado, un solo color para los botones principales, modo oscuro / claro, una barra de etapas para moverse por la evaluación y nombres de secciones más claros. El detalle, con ventajas y desventajas de cada cambio y una planilla para decidir cuáles aplicar, está en [`docs/AUDITORIA-2026-12-13.md`](docs/AUDITORIA-2026-12-13.md).
 
 Para levantar la app en local:
 
