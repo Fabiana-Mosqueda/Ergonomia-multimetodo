@@ -176,18 +176,18 @@ function tronco(ctx, poligono, radio, color, alfa) {
  * @param {{aPantalla:(p:object)=>{x:number,y:number}, escala:number, colorSegmento:(s:string)=>string,
  *          puntos:Map<number,object>, origen?:Map<number,object>, suelo?:number}} opciones
  */
-export function dibujarManiqui(ctx, piezas, { aPantalla, escala, colorSegmento, puntos, origen = new Map(), suelo }) {
+export function dibujarManiqui(ctx, piezas, { aPantalla, escala, colorSegmento, puntos, origen = new Map(), suelo, opacidad = 1, intensidad = null, articulaciones = true, sombra = true, colorArticulacion = null }) {
   const colorDe = (segmento) => {
     const c = colorSegmento(segmento);
     // Sin dato de riesgo, la pieza queda en el gris del maniquí.
     // Base gris de maniquí con un tinte del color de riesgo (verde suave, ámbar y rojo más marcados).
     if (!c || c === '#94a3b8') return GRIS_MANIQUI;
-    return mezclarColor(GRIS_MANIQUI, c, c === '#16a34a' ? 0.35 : 0.65);
+    return mezclarColor(GRIS_MANIQUI, c, intensidad ?? (c === '#16a34a' ? 0.35 : 0.65));
   };
 
   // Sombra en el piso, debajo de los pies.
   const pies = [27, 28, 31, 32].map((i) => puntos.get(i)).filter(Boolean).map(aPantalla);
-  if (pies.length && Number.isFinite(suelo)) {
+  if (sombra && pies.length && Number.isFinite(suelo)) {
     const xs = pies.map((q) => q.x);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, ancho = Math.max(Math.max(...xs) - Math.min(...xs), 30);
     ctx.save(); ctx.fillStyle = 'rgba(15,23,42,.12)';
@@ -195,7 +195,7 @@ export function dibujarManiqui(ctx, piezas, { aPantalla, escala, colorSegmento, 
   }
 
   for (const pieza of piezas) {
-    const alfa = pieza.reconstruido ? 0.55 : 1;
+    const alfa = (pieza.reconstruido ? 0.55 : 1) * opacidad;
     const color = colorDe(pieza.segmento);
     const radio = Math.max(2, pieza.radio * escala);
     if (pieza.tipo === 'esfera') esfera(ctx, aPantalla(pieza.centro), radio, color, alfa);
@@ -203,15 +203,25 @@ export function dibujarManiqui(ctx, piezas, { aPantalla, escala, colorSegmento, 
     else capsula(ctx, aPantalla(pieza.a), aPantalla(pieza.b), radio * 2, color, alfa);
   }
 
-  // Puntos de articulación encima de la figura; los reconstruidos, huecos.
-  for (const i of ARTICULACIONES) {
-    const q = puntos.get(i);
-    if (!q) continue;
+  // Puntos de articulación encima de la figura, con el color de su segmento
+  // (colorArticulacion devuelve null para no dibujar ese punto). Los
+  // reconstruidos por simetría se ven huecos. Se agrega un punto en la base del cuello.
+  if (!articulaciones) return;
+  const lista = ARTICULACIONES.map((i) => [i, puntos.get(i)]).filter(([, q]) => q);
+  const h1 = puntos.get(11), h2 = puntos.get(12);
+  if (h1 && h2 && (puntos.get(0) || puntos.get(7))) lista.push(['cuello', { x: (h1.x + h2.x) / 2, y: (h1.y + h2.y) / 2, z: (h1.z + h2.z) / 2 }]);
+  for (const [i, q] of lista) {
+    const color = colorArticulacion ? colorArticulacion(i) : '#1e293b';
+    if (!color) continue;
     const P = aPantalla(q);
-    const reconstruido = Boolean(origen.get(i)?.reconstructed);
-    ctx.beginPath(); ctx.arc(P.x, P.y, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = reconstruido ? 'rgba(255,255,255,.6)' : '#1e293b';
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+    const reconstruido = typeof i === 'number' && Boolean(origen.get(i)?.reconstructed);
+    const radio = colorArticulacion ? 5 : 3.2;
+    ctx.save();
+    ctx.globalAlpha = opacidad < 1 ? Math.min(1, opacidad + 0.4) : 1;
+    ctx.beginPath(); ctx.arc(P.x, P.y, radio, 0, Math.PI * 2);
+    ctx.fillStyle = reconstruido ? '#ffffff' : color;
+    ctx.strokeStyle = reconstruido ? color : '#ffffff'; ctx.lineWidth = reconstruido ? 2 : 1.6;
     ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 }
