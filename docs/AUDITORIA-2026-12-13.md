@@ -465,6 +465,25 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 
 **Corrección:** el resguardo reasocia los archivos de las fotos. Si una evidencia ya no tenía archivo (por ejemplo, de un intento fallido anterior), se resguarda igual, sin archivo y con la nota "Archivo … no disponible al resguardar", en vez de bloquear. Prueba automática nueva (270/270) y prueba en navegador con dos conversiones seguidas: ambas correctas.
 
+### 7.3 nonies Maniquí 3D en el visor de postura — aplicado
+**Commit:** `feat(postura): maniquí 3D con volumen en el visor de postura`
+**Archivos:** `app/modules/maniqui3D.js` (nuevo), `app/index.html` (visor), `tests/maniqui-3d.test.mjs` (6 pruebas).
+
+Antes el visor 3D dibujaba un esqueleto de líneas que costaba interpretar. Ahora dibuja un **maniquí con volumen** (cabeza esférica, cuello, tronco redondeado, pelvis, brazos y piernas como cápsulas sombreadas, manos y pies) que sigue los puntos detectados en la foto y se puede rotar como antes (arrastrar, o Frente / Perfil / Superior / 3D Isométrica).
+
+- **Puntos a mejorar:** cada parte toma un tinte del semáforo según el ángulo de ese segmento (verde suave = en rango, ámbar = revisar, rojo = alto); sin dato queda en el gris del maniquí. Las articulaciones se marcan con puntos encima de la figura.
+- **Partes reconstruidas por simetría** (lado oculto en una foto de perfil): semitransparentes y con puntos huecos.
+- Las piezas se ordenan por profundidad para que la figura se vea sólida al rotarla. Las proporciones escalan con el ancho de hombros detectado.
+- Probado con una foto real (de pie) y con una postura sentada.
+
+| Foto real: 3D, frente, perfil y oscuro | Postura sentada: frente, perfil y 3D |
+|---|---|
+| ![Maniquí](ux/22-maniqui-3d-vistas.png) | ![Sentado](ux/23-maniqui-3d-sentado.png) |
+
+| Ventajas | Desventajas |
+|---|---|
+| Se entiende la postura de un vistazo y qué segmento conviene corregir; sin dependencias nuevas (canvas 2D). | Es una representación esquemática: el volumen es estándar, no reproduce la contextura de la persona. Las piernas no tienen color de riesgo porque RULA/REBA no las puntúan por ángulo en esta app. |
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -540,6 +559,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3v | Maniquí 3D en el visor de postura | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3u | Segunda conversión bloqueada por el resguardo | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3t | Conversión con HEIC y nombre del caso | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3s | Muñeco de postura al convertir o abrir un caso | Alta | En la rama | ☐ Sí ☐ No |
