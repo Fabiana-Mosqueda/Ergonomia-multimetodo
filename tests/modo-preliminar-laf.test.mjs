@@ -673,3 +673,28 @@ test("Caso Q — Conversión repetida y recuperación desde IndexedDB para gener
   assert.ok(htmlInforme.includes("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"));
 });
 
+
+test('el resguardo previo conserva los archivos de las fotos y no se bloquea por una evidencia sin archivo', async () => {
+  const foto = new Blob(['jpeg'], { type: 'image/jpeg' });
+  const stateActual = {
+    id: 'caso-previo',
+    caso: 'Caso previo con fotos',
+    evidencias: [
+      { id: 'E1', tipo: 'Fotografía', archivoNombre: 'foto.jpg', mime: 'image/jpeg', archivoOriginal: foto },
+      { id: 'E2', tipo: 'Fotografía', archivoNombre: '1000142250.heic', mime: 'image/heic', descripcion: 'Evidencia rota' }
+    ]
+  };
+  let guardado = null;
+  const res = await resguardarBorradorActivoAntesDeConvertir({
+    stateActual,
+    guardarCasoFn: async (copia) => { guardado = copia; return { id: copia.id }; },
+    verificarCasoFn: async () => ({ ok: true })
+  });
+  assert.equal(res.resguardado, true);
+  assert.equal(guardado.evidencias[0].archivoOriginal, foto, 'la foto válida se resguarda con su archivo');
+  assert.equal(guardado.evidencias[1].archivoOriginal, undefined);
+  assert.equal(guardado.evidencias[1].archivoNoDisponibleEnResguardo, true);
+  assert.equal(guardado.evidencias[1].archivoNombre, undefined, 'sin metadatos de archivo no exige el original al guardar');
+  assert.match(guardado.evidencias[1].descripcion, /no disponible al resguardar/);
+  assert.equal(stateActual.evidencias[1].archivoNombre, '1000142250.heic', 'el estado original no se modifica');
+});

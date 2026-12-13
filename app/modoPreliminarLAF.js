@@ -532,6 +532,30 @@ export async function resguardarBorradorActivoAntesDeConvertir({
   }
 
   const copiaResguardo = JSON.parse(JSON.stringify(stateActual));
+  // JSON no copia archivos (Blob/File): se reasocian los originales para que el
+  // resguardo conserve las fotos. Si una evidencia ya no tenía su archivo (por
+  // ejemplo, de un intento anterior fallido), se resguarda igual, sin archivo y
+  // con una nota, en lugar de bloquear la conversión.
+  const evidenciasOriginales = Array.isArray(stateActual?.evidencias) ? stateActual.evidencias : [];
+  if (Array.isArray(copiaResguardo.evidencias)) {
+    copiaResguardo.evidencias = copiaResguardo.evidencias.map((ev, i) => {
+      const original = evidenciasOriginales.find(o => o && ev && o.id === ev.id) || evidenciasOriginales[i] || {};
+      const copia = { ...ev };
+      const esBlob = (x) => typeof Blob !== "undefined" && x instanceof Blob;
+      if (esBlob(original.archivoOriginal)) copia.archivoOriginal = original.archivoOriginal;
+      else delete copia.archivoOriginal;
+      if (esBlob(original.archivoPreparado) && esBlob(original.archivoOriginal)) copia.archivoPreparado = original.archivoPreparado;
+      else delete copia.archivoPreparado;
+      if (!esBlob(copia.archivoOriginal)) {
+        const nombre = copia.archivoNombre || copia.nombre || copia.id;
+        for (const k of ["archivoNombre", "archivoSize", "mime", "previewUrl", "dataUrl"]) delete copia[k];
+        copia.tipo = "Otra";
+        copia.archivoNoDisponibleEnResguardo = true;
+        copia.descripcion = String(copia.descripcion || "") + " [Archivo «" + nombre + "» no disponible al resguardar]";
+      }
+      return copia;
+    });
+  }
   if (!String(copiaResguardo.id || "").trim()) {
     copiaResguardo.id = "caso-resguardado-" + Date.now();
   }

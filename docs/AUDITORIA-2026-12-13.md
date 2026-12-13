@@ -458,6 +458,13 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 
 **Corrección:** antes de pasar la foto al caso técnico se verifica el formato y, si es HEIC, se convierte a JPEG (también para hallazgos del historial). Se desactivó la parte del conector que pisaba el nombre y dejó de leer el archivo en paralelo. Se guarda el tamaño real. Probado con foto nueva y con un hallazgo guardado en formato HEIC: archivo `.jpg` de 43 KB, nombre correcto, silueta y visor 3D visibles.
 
+### 7.3 octies Segunda conversión bloqueada por el resguardo — corregido
+**Commit:** `fix(preliminar): el resguardo previo conserva las fotos y no bloquea la conversión`
+
+**Problema (en producción, reproducido):** antes de convertir un hallazgo, la app resguarda el caso técnico abierto. La copia se hacía con `JSON.parse(JSON.stringify(...))`, que **descarta los archivos de las fotos**; al guardarla, la validación exigía el archivo original y la conversión se cancelaba ("Falló el resguardo del borrador técnico anterior… falta el archivo original de la evidencia"). Resultado: después de convertir un hallazgo, **cualquier conversión siguiente fallaba**.
+
+**Corrección:** el resguardo reasocia los archivos de las fotos. Si una evidencia ya no tenía archivo (por ejemplo, de un intento fallido anterior), se resguarda igual, sin archivo y con la nota "Archivo … no disponible al resguardar", en vez de bloquear. Prueba automática nueva (270/270) y prueba en navegador con dos conversiones seguidas: ambas correctas.
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -533,6 +540,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3u | Segunda conversión bloqueada por el resguardo | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3t | Conversión con HEIC y nombre del caso | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3s | Muñeco de postura al convertir o abrir un caso | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | En la rama | ☐ Sí ☐ No |
