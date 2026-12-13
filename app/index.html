@@ -2492,6 +2492,7 @@ import {
   ejecutarConversionTransaccionalHallazgo,
   generarFichaAnalisisPreliminarHTML
 } from "./modoPreliminarLAF.js";
+import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
 
 (function iniciarEvolucionLAF() {
   if (document.getElementById("lafNavModalidades")) return;
@@ -2591,13 +2592,16 @@ import {
           } catch (_) {
             const mime = originalDataUrl.substring(5, originalDataUrl.indexOf(";")) || file.type || "image/jpeg";
             const b64 = originalDataUrl.split(",")[1] || "";
+            // Sin poder achicarla, solo se envía si entra en el límite del servidor (4 MB).
+            if (!/^image\/(jpeg|png|webp)$/.test(mime) || b64.length > 3000000) {
+              reject(new Error("La fotografía es demasiado grande para analizarla. Probá con otra foto o reducí su tamaño."));
+              return;
+            }
             resolve({ originalDataUrl, envioDataUrl: originalDataUrl, mimeType: mime, base64Data: b64 });
           }
         };
         img.onerror = () => {
-          const mime = originalDataUrl.substring(5, originalDataUrl.indexOf(";")) || file.type || "image/jpeg";
-          const b64 = originalDataUrl.split(",")[1] || "";
-          resolve({ originalDataUrl, envioDataUrl: originalDataUrl, mimeType: mime, base64Data: b64 });
+          reject(new Error("El navegador no pudo abrir esta fotografía. Probá con una foto JPG o PNG."));
         };
         img.src = originalDataUrl;
       };
@@ -3107,9 +3111,29 @@ import {
     document.getElementById("lafInputFotoPre").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      const errBoxCarga = document.getElementById("lafErrorPreBox");
+      const msgCarga = document.getElementById("lafEstadoPreMsg");
+      const btnCarga = document.getElementById("lafBtnEjecutarPre");
+      if (btnCarga) btnCarga.disabled = true;
+      if (errBoxCarga) errBoxCarga.hidden = true;
+      if (msgCarga) msgCarga.textContent = "Preparando fotografía…";
+      let prep;
+      try {
+        // Las fotos HEIC (iPhone) se convierten a JPEG antes de achicarlas;
+        // sin esto Chrome no puede abrirlas y se enviaba el archivo original.
+        const normalizada = await normalizarFotoEntrada(file);
+        prep = await prepararImagenParaAnalisis(normalizada.file);
+      } catch (error) {
+        estadoPreliminar.base64Envio = "";
+        if (msgCarga) msgCarga.textContent = "";
+        if (errBoxCarga) {
+          errBoxCarga.textContent = "⚠ " + (error?.message || "No se pudo preparar la fotografía.");
+          errBoxCarga.hidden = false;
+        }
+        return;
+      }
       estadoPreliminar.archivoFile = file;
       estadoPreliminar.nombreArchivo = file.name;
-      const prep = await prepararImagenParaAnalisis(file);
       estadoPreliminar.fotoOriginalDataUrl = prep.originalDataUrl;
       estadoPreliminar.fotoEnvioDataUrl = prep.envioDataUrl;
       estadoPreliminar.mimeTypeEnvio = prep.mimeType;

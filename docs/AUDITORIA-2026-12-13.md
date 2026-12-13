@@ -417,6 +417,17 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 |---|---|
 | Uso cómodo en planta o de noche; orientación inmediata en una página muy larga; nombres estables. | El modo oscuro necesita reglas para algunos estilos escritos "en línea" en el HTML (se resolvieron con selectores de atributo); si se agregan nuevos estilos en línea hay que revisarlos en oscuro. En el celular la barra ocupa una fila más de pantalla. |
 
+### 7.3 quater Fotos del iPhone en el análisis preliminar — corregido en esta rama
+**Commit:** `fix(preliminar): convertir HEIC y no enviar fotos que superan el límite`
+
+**Problema (también en producción):** en "Análisis preliminar", una foto que el navegador no puede abrir (por ejemplo HEIC de iPhone en Chrome) no se achicaba y se enviaba el archivo original de varios MB. Vercel rechaza cuerpos de más de 4,5 MB y respondía `413` en texto plano, que la app mostraba como "Servicio de IA no disponible (413: respuesta no JSON)".
+
+**Corrección:** el modo preliminar usa la misma conversión HEIC → JPEG que la evaluación técnica (`app/modules/heicPhoto.js`) antes de achicar la foto a 1024 px. Si aun así no se puede abrir o pesa más de lo permitido, muestra un aviso claro y no la envía. Probado: una foto de 12 MB se envía con ~370 KB; un archivo dañado muestra "El navegador no pudo abrir esta fotografía…".
+
+| Ventajas | Desventajas |
+|---|---|
+| Funciona con fotos de iPhone; el error se entiende. | La conversión HEIC descarga un módulo de `esm.sh` la primera vez (igual que ya pasa en la evaluación técnica). |
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -491,6 +502,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D1 | Barra de etapas fija (sin estado de avance) | Diseño | En la rama | ☐ Sí ☐ No |
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | En la rama | ☐ Sí ☐ No |
 | D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
 | D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |
 | D4 | Un solo color de acción principal | Diseño | En la rama | ☐ Sí ☐ No |
