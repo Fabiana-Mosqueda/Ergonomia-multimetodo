@@ -428,6 +428,16 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 |---|---|
 | Funciona con fotos de iPhone; el error se entiende. | La conversión HEIC descarga un módulo de `esm.sh` la primera vez (igual que ya pasa en la evaluación técnica). |
 
+### 7.3 quinquies Recomendaciones en amarillo y textos en teléfonos angostos — aplicado en esta rama
+**Commit:** `fix(ui): recomendaciones preliminares en amarillo y grillas que entran en el teléfono`
+
+- **Color:** el recuadro "Recomendaciones preliminares" era verde, que en el semáforo significa "está bien". Ahora es **amarillo** (precaución, revisar) y dice "⚠ Recomendaciones preliminares (revisar)". También en la ficha imprimible del modo preliminar.
+- **Textos que se salían de la pantalla:** las grillas de formularios tenían columnas de 280 px como mínimo. En teléfonos angostos o con la letra del sistema agrandada (común en Android) los campos se salían por la derecha. Ahora la columna nunca supera el ancho disponible (`minmax(min(280px,100%),1fr)`), el encabezado se acomoda en dos filas si hace falta y los textos largos (nombres de archivo, identificadores) se cortan en vez de salirse. Verificado sin desbordes a 280, 360 y 390 px.
+
+| Claro | Oscuro | Evaluación técnica a 300 px |
+|---|---|---|
+| ![Amarillo claro](ux/19-recomendaciones-amarillo-claro.png) | ![Amarillo oscuro](ux/20-recomendaciones-amarillo-oscuro.png) | ![Teléfono angosto](ux/21-tecnica-telefono-angosto.png) |
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -502,6 +512,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D1 | Barra de etapas fija (sin estado de avance) | Diseño | En la rama | ☐ Sí ☐ No |
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | En la rama | ☐ Sí ☐ No |
 | D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
 | D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |

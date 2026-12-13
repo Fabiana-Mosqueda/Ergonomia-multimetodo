@@ -17,7 +17,7 @@
 body{margin:0}.wrap{max-width:1100px;margin:auto;padding:24px}
 header{background:#fff;border-bottom:1px solid #ddd}.brand{font-size:24px;font-weight:700}
 .card{background:#fff;border:1px solid #dfe4ea;border-radius:14px;padding:18px;margin:14px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px}
 label{display:block;font-weight:600;margin:10px 0 5px}input,textarea,select,button{font:inherit}
 input,textarea,select{width:100%;box-sizing:border-box;padding:9px;border:1px solid #cbd3dc;border-radius:8px}
 button{border:0;border-radius:8px;padding:9px 13px;cursor:pointer;background:var(--accion);color:#fff}
@@ -47,13 +47,13 @@ small{color:#5d6975}
 .pose-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pose-legend{font-size:13px;color:#475569;margin-top:8px}
 .pose-3d{border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#fff;min-width:260px;flex:0 1 360px}.pose-3d canvas{display:block;width:100%;height:220px;touch-action:none;background:radial-gradient(ellipse at center,#fff 0,#f1f5f9 100%);border-radius:7px}.pose-3d-controls{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}.pose-3d-controls button{font-size:12px;padding:5px 8px;background:#334155}.pose-3d-help{font-size:11px;color:#64748b;margin:4px 0}
-.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px;margin:8px 0}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:6px;margin:8px 0}
 .summary-counter{margin:0;padding:7px 9px;border:1px solid #e0e5eb;border-radius:8px;background:#f8fafc;font-size:13px}
 .summary-counter b{display:block;font-size:12px;color:#475569}
 .direct-calc{border:2px solid #2563eb;background:#eff6ff;border-radius:14px;padding:16px;margin:14px 0}
-.direct-calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.direct-calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
 .direct-calc-button{width:100%;min-height:48px;font-size:16px;font-weight:750;background:var(--accion);margin-top:12px}
-.direct-calc-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.direct-calc-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px}
 .direct-calc-results:empty{display:none}
 .compact-review-item{padding:8px 10px;margin:6px 0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 8px}
 .compact-review-item>*:nth-child(n+3){grid-column:1/-1}
@@ -105,7 +105,9 @@ body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 .detalle-tecnico{margin-top:4px}.detalle-tecnico summary{cursor:pointer;font-size:12px;color:#64748b}.detalle-tecnico small{display:block;word-break:break-all;margin-top:4px}
 
 /* Barra de etapas (Ivan con Claude, 13/12/2026): acceso rápido a cada sección de la evaluación técnica. */
-.header-fila{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.header-fila{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+main,.card,.result,label,li,p,td,small,strong,b{overflow-wrap:anywhere}
+@media (max-width:420px){.pose-angle-control{grid-template-columns:1fr}}
 .tema-btn{flex:0 0 auto;font-size:14px;padding:7px 11px;white-space:nowrap}
 .barra-etapas{position:sticky;top:0;z-index:40;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:4px 0 2px;background:var(--fondo);scrollbar-width:thin}
 .barra-etapas a{flex:0 0 auto;text-decoration:none;font-size:13px;font-weight:700;padding:6px 11px;border-radius:999px;background:var(--superficie);border:1px solid var(--borde);color:var(--texto-suave)}
@@ -162,6 +164,8 @@ html[data-tema="oscuro"] #lafSeccionPreliminar h2,html[data-tema="oscuro"] #lafS
 /* Fondos y textos fijos en línea dentro de plantillas: se adaptan sin tocar la lógica. */
 html[data-tema="oscuro"] [style*="background:#f8fafc"],html[data-tema="oscuro"] [style*="background: #f8fafc"],html[data-tema="oscuro"] [style*="background:#fff"],html[data-tema="oscuro"] [style*="background: #fff"]{background:var(--superficie-2)!important;border-color:var(--borde)!important}
 html[data-tema="oscuro"] [style*="background:#f0fdf4"]{background:#10261a!important;border-color:#1f5c37!important}
+.laf-rec-box{background:#fefce8;border:1px solid #facc15;border-left:4px solid #eab308;padding:10px 12px;border-radius:8px;margin:8px 0;color:#422006}
+html[data-tema="oscuro"] .laf-rec-box{background:#2b2408;border-color:#854d0e;border-left-color:#eab308;color:#fef3c7}
 html[data-tema="oscuro"] [style*="color:#0f172a"],html[data-tema="oscuro"] [style*="color: #0f172a"],html[data-tema="oscuro"] [style*="color:#334155"],html[data-tema="oscuro"] [style*="color: #334155"]{color:var(--texto)!important}
 html[data-tema="oscuro"] [style*="color:#475569"],html[data-tema="oscuro"] [style*="color: #475569"],html[data-tema="oscuro"] [style*="color:#526174"],html[data-tema="oscuro"] [style*="color: #64748b"],html[data-tema="oscuro"] [style*="color:#64748b"]{color:var(--texto-suave)!important}
 html[data-tema="oscuro"] [style*="color:#166534"]{color:#86efac!important}
@@ -184,7 +188,7 @@ input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-
 <div><label>Nombre del caso</label><input id="caso" placeholder="Ej. Distribución de alimentos"></div>
 <div><label>Tarea</label><input id="tarea" placeholder="Ej. Traslado de carro"></div>
 </div>
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px">
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px;margin-top:8px">
 <div><label for="empresa">Empresa / Establecimiento</label><input id="empresa" autocomplete="organization"></div>
 <div><label for="cuit">CUIT</label><input id="cuit" inputmode="text" autocomplete="off"></div>
 <div><label for="sector">Sector / Puesto evaluado</label><input id="sector"></div>
@@ -1399,7 +1403,7 @@ function renderEstimacionesPose(registro){
   ? (faltantes.length?'<details><summary>Puntos no detectados o bajo el umbral ('+faltantes.length+')</summary><ul>'+faltantes.map(point=>'<li>'+escaparHTML((POSE_LANDMARK_NAMES[point.index]||point.nombre||('punto '+point.index)).replace(/_/g,' ').replace(/^./,letter=>letter.toUpperCase()))+' — '+(point.estado==='BAJO_UMBRAL'?'visibilidad '+(point.visibilidad===null?'no disponible':Math.round(point.visibilidad*100)+'%')+'; umbral '+Math.round(UMBRAL_VISIBILIDAD*100)+'%':'sin coordenadas válidas')+'</li>').join('')+'</ul></details>':'<small>Los 33 puntos tuvieron coordenadas y visibilidad igual o superior al umbral de '+Math.round(UMBRAL_VISIBILIDAD*100)+'%.</small>')
   : '<small>Este registro anterior no conserva el detalle de puntos bajo el umbral; volvé a ejecutar la detección para obtenerlo.</small>';
  box.innerHTML='<div class="item"><b>Estimaciones locales asociadas a esta evidencia</b><br><small>'+escaparHTML(registro.modelo||'MediaPipe Pose Landmarker')+' · '+escaparHTML(registro.detectadoEn||'fecha no registrada')+' · estado '+escaparHTML(status)+'</small>'+botonTodos+
-  (hayLandmarks3D?'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'+silueta+visor3D+(items?'<ul style="list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;flex:1">'+items+'</ul>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'</div>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'<h4>Transportadores y ángulos revisables</h4><p><small>Arrastrá el punto naranja en la imagen o editá los grados. Un ajuste manual queda registrado como medición del profesional.</small></p>'+angulos.map(controlEstimacionPose).join('')+'<details><summary>Ver detalle técnico geométrico</summary>'+puntos+'<ul>'+angulos.map(item=>'<li>'+escaparHTML(item.label)+': referencia geométrica '+escaparHTML(item.referenciaGeometrica||'no registrada')+'; '+escaparHTML(item.metodo||'')+' v'+escaparHTML(item.versionMetodo||'')+'; '+escaparHTML(item.interpretacion||'')+'</li>').join('')+'</ul></details>'+
+  (hayLandmarks3D?'<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">'+silueta+visor3D+(items?'<ul style="list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px;flex:1">'+items+'</ul>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'</div>':'<p>No hay ángulos geométricos estimables con los puntos visibles de esta imagen.</p>')+'<h4>Transportadores y ángulos revisables</h4><p><small>Arrastrá el punto naranja en la imagen o editá los grados. Un ajuste manual queda registrado como medición del profesional.</small></p>'+angulos.map(controlEstimacionPose).join('')+'<details><summary>Ver detalle técnico geométrico</summary>'+puntos+'<ul>'+angulos.map(item=>'<li>'+escaparHTML(item.label)+': referencia geométrica '+escaparHTML(item.referenciaGeometrica||'no registrada')+'; '+escaparHTML(item.metodo||'')+' v'+escaparHTML(item.versionMetodo||'')+'; '+escaparHTML(item.interpretacion||'')+'</li>').join('')+'</ul></details>'+
   '<small>Son ángulos 2D aproximados, no mediciones. La revisión profesional registra el segmento y precarga el ángulo observacional en RULA y REBA; los modificadores no visibles siguen requiriendo confirmación. No genera una puntuación. La visibilidad es una salida del modelo, no una probabilidad de exactitud clínica.</small></div>';
  conectarVisorPose3D(registro);
  const checkboxRevision=box.querySelector('[data-review-estimates-confirmation]');
@@ -2446,7 +2450,7 @@ inicializarPersistencia();
 <!-- INICIO_EVOLUCION_MODO_PRELIMINAR_LAF -->
 <style id="estilosModoPreliminarLAF">
   .laf-nav-modalidades {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     gap: 14px; margin: 12px 0 18px 0;
   }
   .laf-btn-modalidad {
@@ -2821,8 +2825,8 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
           <div style="font-size:13.5px;line-height:1.5">
             <p style="margin:6px 0"><strong>Lo observado en la imagen:</strong> ${escaparHTML(h.evidenciaObservada)}</p>
             <p style="margin:6px 0"><strong>Riesgo potencial (inferencia preliminar):</strong> ${escaparHTML(h.riesgoPotencial)}</p>
-            <div style="background:#f0fdf4;border:1px solid #bbf7d0;padding:10px 12px;border-radius:8px;margin:8px 0">
-              <strong>Recomendaciones preliminares:</strong>
+            <div class="laf-rec-box">
+              <strong>⚠ Recomendaciones preliminares (revisar):</strong>
               <ul style="margin:4px 0 0 18px;padding:0">${recs}</ul>
             </div>
             <p style="margin:6px 0"><strong>Acción inmediata sugerida:</strong> ${escaparHTML(h.accionInmediataSugerida)}</p>
