@@ -493,6 +493,25 @@ Antes el visor 3D dibujaba un esqueleto de líneas que costaba interpretar. Ahor
 
 ![Antes y ahora](ux/24-maniqui-perfil-antes-ahora.png)
 
+### 7.3 undecies Postura recomendada y acciones correctivas en el maniquí — aplicado
+**Commit:** `feat(postura): postura recomendada y acciones correctivas en el maniquí 3D`
+**Archivos:** `app/modules/posturaCorregida.js` (nuevo, 4 pruebas), `app/modules/maniqui3D.js`, `app/index.html`.
+
+El visor 3D tiene tres modos:
+- **Actual:** la postura medida con el semáforo de riesgo (verde / ámbar / rojo) en partes y puntos.
+- **Corregida:** la postura recomendada: en **azul** lo que se corrigió, en **verde** lo que ya estaba en rango.
+- **Comparar** (por defecto): la postura actual con **verde** (en rango) y **naranja** (a corregir), y encima, en **azul translúcido**, solo las partes que se mueven y los puntos donde deberían quedar.
+
+La postura recomendada rota cada segmento fuera de rango alrededor de su articulación hasta una meta orientativa (tronco 5°, cuello 5°, brazo 10°, codo 80°), con metas tomadas de los rangos de RULA/REBA. Debajo del visor se listan las **acciones correctivas sugeridas** por segmento (ángulo medido → meta y qué hacer: altura de pantalla, superficie de trabajo, silla, alcance). Se aclara que es una referencia que requiere validación profesional.
+
+| Comparar · Corregida · Actual | Visor con acciones correctivas |
+|---|---|
+| ![Modos](ux/25-maniqui-comparar-corregida-actual.png) | ![Acciones](ux/26-acciones-correctivas-visor.png) |
+
+| Ventajas | Desventajas |
+|---|---|
+| Muestra de un vistazo qué corregir y hacia dónde; útil para explicar al cliente y al trabajador. | Es una postura geométrica de referencia: no considera la tarea concreta (alcances, herramientas) ni las piernas; las acciones son genéricas y el profesional debe adaptarlas. |
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -568,6 +587,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3x | Postura recomendada y acciones correctivas en el maniquí | Producto | En la rama | ☐ Sí ☐ No |
 | 7.3w | Lado oculto en fotos de perfil | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3v | Maniquí 3D en el visor de postura | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3u | Segunda conversión bloqueada por el resguardo | Alta | En la rama | ☐ Sí ☐ No |
