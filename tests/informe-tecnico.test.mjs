@@ -15,6 +15,28 @@ function extractFunction(source,startMarker,endMarker){
   return source.slice(start,end);
 }
 
+// En navegadores structuredClone conserva File (nombre incluido); Node lo degrada a Blob.
+// La interfaz corre en el navegador, así que la prueba emula esa semántica.
+function clonarComoNavegador(value){
+  const files=[];
+  const marcar=v=>{
+    if(v instanceof File){files.push(v);return {__fileIndex:files.length-1};}
+    if(v instanceof Blob||v===null||typeof v!=='object')return v;
+    if(Array.isArray(v))return v.map(marcar);
+    return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,marcar(x)]));
+  };
+  const restaurar=v=>{
+    if(v===null||typeof v!=='object'||v instanceof Blob)return v;
+    if(Array.isArray(v))return v.map(restaurar);
+    if(Object.keys(v).length===1&&Number.isInteger(v.__fileIndex)){
+      const f=files[v.__fileIndex];
+      return new File([f],f.name,{type:f.type,lastModified:f.lastModified});
+    }
+    return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,restaurar(x)]));
+  };
+  return restaurar(structuredClone(marcar(value)));
+}
+
 function crearStateInforme(){
   return {
     id:'case-report-1',creadoEn:'2026-10-01T00:00:00.000Z',actualizadoEn:'anterior',
@@ -45,7 +67,7 @@ function crearHarnessInforme({state=crearStateInforme(),saveCase=async snapshot=
     async actualizarCasosGuardados(){events.push('refresh-cases')},
     async prepararImagenesInforme(evidences){events.push('prepare-images');return prepareImages(evidences)},
     generarInformeTecnicoHTML(snapshot,options){generatedStates.push(snapshot);events.push('generate');return generate(snapshot,options)},
-    structuredClone,
+    structuredClone:clonarComoNavegador,
     Blob,
     File,
     URL:{createObjectURL(blob){const url=`blob:report-${objectURLs.size+1}`;objectURLs.set(url,blob);events.push('create-url');return url},revokeObjectURL(url){events.push(`revoke:${url}`)}},
