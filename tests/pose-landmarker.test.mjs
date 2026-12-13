@@ -113,3 +113,28 @@ test('la imagen y el canvas usan límites responsivos idénticos para mantener l
  assert.match(html,/\.pose-stage canvas\{[^}]*position:absolute[^}]*inset:0[^}]*width:100%[^}]*height:100%/);
  assert.match(html,/canvas\.width=image\.naturalWidth;canvas\.height=image\.naturalHeight/);
 });
+
+test('en una foto de perfil refleja el lado oculto respecto del plano del cuerpo, no de la cámara',()=>{
+ // Persona de perfil mirando a la derecha: hombros y caderas separados en profundidad (z),
+ // brazo izquierdo visible estirado hacia adelante (+x). El brazo derecho no se ve.
+ const visible=[
+  {index:11,x:0,y:.5,z:-.18,visibility:.95},{index:12,x:0,y:.5,z:.18,visibility:.6},
+  {index:13,x:.25,y:.45,z:-.2,visibility:.9},{index:15,x:.5,y:.45,z:-.2,visibility:.9},
+  {index:14,x:-.25,y:.45,z:.2,visibility:.1},{index:16,x:-.5,y:.45,z:.2,visibility:.1},
+  {index:23,x:0,y:0,z:-.12,visibility:.9},{index:24,x:0,y:0,z:.12,visibility:.6}
+ ];
+ const byIndex=new Map(completarPosePorSimetria(visible).map(point=>[point.index,point]));
+ assert.equal(byIndex.get(16).reconstructed,true);
+ assert.ok(byIndex.get(16).x>.4,'el brazo oculto apunta hacia adelante, igual que el visible');
+ assert.ok(byIndex.get(16).z>byIndex.get(15).z,'y queda del otro lado del cuerpo (más lejos de la cámara)');
+});
+
+test('de frente sigue reflejando de izquierda a derecha',()=>{
+ const visible=[
+  {index:11,x:-.2,y:.5,z:0,visibility:.95},{index:12,x:.2,y:.5,z:0,visibility:.95},
+  {index:13,x:-.3,y:.25,z:0,visibility:.9},{index:14,x:.3,y:.25,z:0,visibility:.1}
+ ];
+ const byIndex=new Map(completarPosePorSimetria(visible).map(point=>[point.index,point]));
+ assert.ok(Math.abs(byIndex.get(14).x-.3)<1e-9);
+ assert.ok(Math.abs(byIndex.get(14).z)<1e-9);
+});

@@ -484,6 +484,15 @@ Antes el visor 3D dibujaba un esqueleto de líneas que costaba interpretar. Ahor
 |---|---|
 | Se entiende la postura de un vistazo y qué segmento conviene corregir; sin dependencias nuevas (canvas 2D). | Es una representación esquemática: el volumen es estándar, no reproduce la contextura de la persona. Las piernas no tienen color de riesgo porque RULA/REBA no las puntúan por ángulo en esta app. |
 
+### 7.3 decies Lado oculto en fotos de perfil — corregido
+**Commit:** `fix(postura): completar el lado oculto respecto del plano del cuerpo`
+
+**Problema:** en una foto de perfil (por ejemplo, una persona sentada), la app completa el brazo y la pierna que no se ven "por simetría". Reflejaba de izquierda a derecha según la **cámara**, pero de perfil los dos lados del cuerpo están uno delante del otro: el brazo y la pierna reconstruidos salían hacia el lado contrario ("un brazo para un lado y una pierna para el otro").
+
+**Corrección:** si se ven los dos hombros o las dos caderas, el lado oculto se refleja respecto del plano medio del **cuerpo** (calculado con esos puntos). Si solo se ve un lado, el oculto se ubica detrás del visible (más lejos de la cámara). De frente el resultado es el mismo que antes. Además, el tronco del maniquí se ve sólido aunque falte un lado. 2 pruebas nuevas (278/278).
+
+![Antes y ahora](ux/24-maniqui-perfil-antes-ahora.png)
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -559,6 +568,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3w | Lado oculto en fotos de perfil | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3v | Maniquí 3D en el visor de postura | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3u | Segunda conversión bloqueada por el resguardo | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3t | Conversión con HEIC y nombre del caso | Alta | En la rama | ☐ Sí ☐ No |
