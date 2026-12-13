@@ -1508,7 +1508,7 @@ $('runPoseDetectionBtn').onclick=async()=>{
   poseActiveEvidenceId=null;
    render();
    if(!await guardarBorradorAhora())$('poseDetectionStatus').textContent+=' La estimación está visible, pero no se pudo confirmar su guardado local.';
- }catch(error){if(request===poseRequestSequence)$('poseDetectionStatus').textContent='No se pudo ejecutar la detección: '+error.message+' Verificá que el servidor local esté sirviendo la librería y los archivos WASM.'}
+ }catch(error){if(request===poseRequestSequence)$('poseDetectionStatus').textContent='No se pudo ejecutar la detección: '+error.message+(/abrir la fotograf/i.test(error.message)?' El navegador no puede mostrar este formato de foto: volvé a cargarla como JPG o PNG.':' Recargá la página e intentá de nuevo; si sigue fallando, verificá que se estén sirviendo la librería y los archivos WASM del detector.')}
  finally{if(request===poseRequestSequence){poseActiveEvidenceId=null;$('runPoseDetectionBtn').disabled=false}}
 };
 function val(id){return Number($(id).value)}
@@ -3147,6 +3147,13 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
         // sin esto Chrome no puede abrirlas y se enviaba el archivo original.
         const normalizada = await normalizarFotoEntrada(file);
         prep = await prepararImagenParaAnalisis(normalizada.file);
+        // La evaluación técnica recibe la versión que el navegador puede abrir
+        // (JPEG si era HEIC); si no, la foto convertida no se podía mostrar ni
+        // analizar con el detector de postura.
+        if (normalizada.convertida) {
+          const nombreJpg = (file.name || "foto").replace(/\.[^.]+$/, "") + ".jpg";
+          file = new File([normalizada.file], nombreJpg, { type: "image/jpeg", lastModified: file.lastModified || Date.now() });
+        }
       } catch (error) {
         estadoPreliminar.base64Envio = "";
         if (msgCarga) msgCarga.textContent = "";
