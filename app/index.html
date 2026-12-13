@@ -82,6 +82,19 @@ body.compacto .method:not([hidden]){margin-top:8px}
 body.compacto .guided-result{margin-top:10px}
 body.compacto .compact-hint{font-size:12px;color:#64748b;margin:4px 0 0}
 
+/* Semáforo de riesgo (Ivan con Claude, 13/12/2026): color común para RULA, REBA y NIOSH.
+   La etiqueta escrita acompaña siempre al color, para quien no distingue colores. */
+:root{--riesgo-bajo:#15803d;--riesgo-bajo-bg:#ecf8f0;--riesgo-medio:#b45309;--riesgo-medio-bg:#fdf5e7;--riesgo-alto:#b91c1c;--riesgo-alto-bg:#fdeeed;--riesgo-muy-alto:#7f1d1d;--riesgo-muy-alto-bg:#fbe3e3}
+.result.riesgo-bajo{border-left:6px solid var(--riesgo-bajo);background:var(--riesgo-bajo-bg)}
+.result.riesgo-medio{border-left:6px solid var(--riesgo-medio);background:var(--riesgo-medio-bg)}
+.result.riesgo-alto{border-left:6px solid var(--riesgo-alto);background:var(--riesgo-alto-bg)}
+.result.riesgo-muy-alto{border-left:6px solid var(--riesgo-muy-alto);background:var(--riesgo-muy-alto-bg)}
+.risk-pill{display:inline-block;margin-bottom:4px;padding:3px 10px;border-radius:999px;color:#fff;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.riesgo-bajo .risk-pill{background:var(--riesgo-bajo)}.riesgo-medio .risk-pill{background:var(--riesgo-medio)}
+.riesgo-alto .risk-pill{background:var(--riesgo-alto)}.riesgo-muy-alto .risk-pill{background:var(--riesgo-muy-alto)}
+/* Casillas y opciones: no heredan el ancho completo de los campos de texto. */
+input[type=checkbox],input[type=radio]{width:auto;display:inline-block;vertical-align:middle;margin:0 8px 0 0;padding:0;accent-color:#075985;transform:scale(1.2)}
+
 </style>
 </head>
 <body>
@@ -437,6 +450,7 @@ import {crearPaqueteCaso,leerPaqueteCaso,duplicarCasoComoNuevo,remapearIdsEviden
 import {datosREBADeEvidencia,buscarDatoREBA} from './modules/rebaPosturas.js';
 import {generarInformeTecnicoHTML,prepararImagenesInforme} from './informeTecnico.js';
 import {advertenciasCercaniaCorte} from './modules/cortesAngulares.js';
+import {aperturaTarjetaResultado} from './modules/semaforoRiesgo.js';
 
 const state={id:crypto.randomUUID(),schemaVersion:'1.0',creadoEn:new Date().toISOString(),actualizadoEn:new Date().toISOString(),caso:'',tarea:'',contexto:'',empresa:'',cuit:'',sector:'',trabajador:'',profesional:'',matricula:'',evidencias:[],observaciones:[],manifestaciones:[],dudas:[],factores:[],seguridad:[],datos:[],posturasConfirmadas:[],estimacionesPosturales:[],resultados:[],intentosNIOSH:[],accionesCorrectivas:[],vinculosSeguimiento:[],accionesOcultas:[],comparacionesOcultas:[],analisisIniciado:false,aiAnalysis:null,perfil:{},organizacion:{},exposiciones:[],taskMatrix:[],medidas:[],seguimiento:[]};
 let aiImageCache=new Map();
@@ -992,7 +1006,7 @@ document.querySelectorAll('[data-delete-factor]').forEach(el=>el.onclick=()=>{
      const compuesto=detalle.CLI!==undefined;
      const resumen=compuesto?'<b>NIOSH · CLI '+escaparHTML(formatearNIOSH(detalle.CLI))+'</b>':'<b>NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(detalle.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(detalle.LI??resultado.valorPrincipal))+'</b>';
      const factors=compuesto?(detalle.tareas||[]).map((task,index)=>'<div class="item"><b>'+escaparHTML(task.entrada?.nombre||'Subtarea '+(index+1))+' · STLI '+escaparHTML(formatearNIOSH(task.STLI))+(task===detalle.tareas[0]?' · crítica líder':'')+'</b>'+mostrarMultiplicadoresNIOSH(task.resultado?.detalle||{})+'</div>').join(''):mostrarMultiplicadoresNIOSH(detalle);
-     return '<article class="result">'+resumen+'<br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?detalle.CLI:(detalle.LI??resultado.valorPrincipal)))+'</b>'+factors+'<br><small>'+escaparHTML(resultado.motivoAplicabilidad||'')+' · evaluación '+escaparHTML(idEvaluacion(r,i,state.id))+'</small></article>';
+     return aperturaTarjetaResultado('NIOSH_LEVANTAMIENTO',resultado)+resumen+'<br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?detalle.CLI:(detalle.LI??resultado.valorPrincipal)))+'</b>'+factors+'<br><small>'+escaparHTML(resultado.motivoAplicabilidad||'')+' · evaluación '+escaparHTML(idEvaluacion(r,i,state.id))+'</small></article>';
     }
     const parciales=Object.entries(detalle).map(([clave,valor])=>'<li><b>'+escaparHTML(clave)+':</b> '+escaparHTML(typeof valor==='object'?JSON.stringify(valor):String(valor))+'</li>').join('');
     const principal=resultado.valorPrincipal===undefined?'':(' · '+escaparHTML(String(resultado.valorPrincipal)));
@@ -1002,7 +1016,7 @@ document.querySelectorAll('[data-delete-factor]').forEach(el=>el.onclick=()=>{
     const fuentes=r.metadata?.datosObservacionales?Object.values(r.metadata.datosObservacionales):r.metadata?.datosConfirmados||[];
     const evidencias=[...new Set(fuentes.flatMap(d=>d?.evidencias||[]))];
     const evaluacionId=idEvaluacion(r,i,state.id),baseId=r.metadata?.evaluacionBaseId||r.metadata?.reevaluacionDeId,actionLink=state.accionesCorrectivas.find(item=>item.id===r.metadata?.accionCorrectivaId);
-    return '<article class="result"><b>'+escaparHTML(r.metodo?.nombre||r.metodo?.id||'Evaluación')+'</b> · Resultado '+(i+1)+principal+nivel+accion+interpretacion+
+    return aperturaTarjetaResultado(r.metodo?.id||r.metodo,resultado)+'<b>'+escaparHTML(r.metodo?.nombre||r.metodo?.id||'Evaluación')+'</b> · Resultado '+(i+1)+principal+nivel+accion+interpretacion+
       (parciales?'<details><summary>Ver puntuaciones intermedias y ajustes</summary><ul>'+parciales+'</ul></details>':'')+
       (evidencias.length?'<small>Evidencias asociadas: '+evidencias.map(escaparHTML).join(', ')+'</small><br>':'')+'<small>Evento '+escaparHTML(evaluacionId)+' · snapshot: '+escaparHTML(r.fecha||'fecha no registrada')+(baseId?' · base: '+escaparHTML(baseId):'')+(actionLink?' · acción: '+escaparHTML(actionLink.descripcion):'')+'</small></article>';
   }).join('');
@@ -1057,11 +1071,11 @@ function renderDirectCalcPanel(){
  const output=$('directCalcResults');
  if(output){const recientes=(state.resultados||[]).filter(item=>['RULA','REBA','NIOSH_LEVANTAMIENTO'].includes(item.metodo?.id||item.metodo)).slice(-4).reverse(),vistos=new Set(),unicos=recientes.filter(item=>{const metodo=item.metodo?.id||item.metodo,lado=item.metadata?.ladoPuntuado||item.metadata?.condicionesDirectas?.side||item.metadata?.condicionesDirectasNIOSH?.side||'',resultado=JSON.stringify(item.resultado||{}),clave=[metodo,item.metadata?.evidenciaId||'',lado,resultado].join('|');if(vistos.has(clave))return false;vistos.add(clave);return true;});output.innerHTML=unicos.map(item=>{
   const method=item.metodo?.id||item.metodo,score=item.resultado?.valorPrincipal;
-  if(method==='NIOSH_LEVANTAMIENTO'){const d=item.resultado?.detalle||{},compuesto=d.CLI!==undefined;return '<article class="result"><b>'+(compuesto?'NIOSH · CLI '+escaparHTML(formatearNIOSH(d.CLI)):'NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(d.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(d.LI??score)))+'</b><br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?d.CLI:(d.LI??score)))+'</b>'+(compuesto?(d.tareas||[]).map((task,index)=>'<div class="item"><b>'+escaparHTML(task.entrada?.nombre||'Subtarea '+(index+1))+' · STLI '+escaparHTML(formatearNIOSH(task.STLI))+(index===0?' · crítica líder':'')+'</b>'+mostrarMultiplicadoresNIOSH(task.resultado?.detalle||{})+'</div>').join(''):mostrarMultiplicadoresNIOSH(d))+'<br><small>'+((item.resultado?.aplicable===true)?'Dentro de los rangos de aplicabilidad ingresados':'No aplicable: '+escaparHTML(item.resultado?.motivoAplicabilidad||'revisar condiciones'))+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';}
+  if(method==='NIOSH_LEVANTAMIENTO'){const d=item.resultado?.detalle||{},compuesto=d.CLI!==undefined;return aperturaTarjetaResultado('NIOSH_LEVANTAMIENTO',item.resultado)+'<b>'+(compuesto?'NIOSH · CLI '+escaparHTML(formatearNIOSH(d.CLI)):'NIOSH · LPR / RWL '+escaparHTML(formatearNIOSH(d.RWL))+' kg · LI '+escaparHTML(formatearNIOSH(d.LI??score)))+'</b><br><b>'+escaparHTML(categoriaRiesgoNIOSH(compuesto?d.CLI:(d.LI??score)))+'</b>'+(compuesto?(d.tareas||[]).map((task,index)=>'<div class="item"><b>'+escaparHTML(task.entrada?.nombre||'Subtarea '+(index+1))+' · STLI '+escaparHTML(formatearNIOSH(task.STLI))+(index===0?' · crítica líder':'')+'</b>'+mostrarMultiplicadoresNIOSH(task.resultado?.detalle||{})+'</div>').join(''):mostrarMultiplicadoresNIOSH(d))+'<br><small>'+((item.resultado?.aplicable===true)?'Dentro de los rangos de aplicabilidad ingresados':'No aplicable: '+escaparHTML(item.resultado?.motivoAplicabilidad||'revisar condiciones'))+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';}
    const level=method==='RULA'?'Nivel de acción '+item.resultado?.nivelAccion+' · '+(item.resultado?.interpretacion?.title||'')+' — '+(item.resultado?.interpretacion?.desc||''):'Riesgo '+(item.resultado?.nivelRiesgo||'')+' · '+(item.resultado?.accion||'');
   const side=item.metadata?.condicionesDirectas?.side==='AMBOS'?'ambos lados':item.metadata?.condicionesDirectas?.side||item.metadata?.ladoPuntuado||'';
   const duplicate=item.metadata?.ladoDuplicadoPorEvaluacionIndividual?' · el lado seleccionado se replicó como entrada técnica para el lado opuesto':'';
-  return '<article class="result"><b>'+escaparHTML(method)+' '+escaparHTML(String(score??'—'))+(method==='RULA'?'/7':'/15')+'</b><br>'+escaparHTML(level)+'<br><small>Lado: '+escaparHTML(side||'no indicado')+escaparHTML(duplicate)+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';
+  return aperturaTarjetaResultado(method,item.resultado)+'<b>'+escaparHTML(method)+' '+escaparHTML(String(score??'—'))+(method==='RULA'?'/7':'/15')+'</b><br>'+escaparHTML(level)+'<br><small>Lado: '+escaparHTML(side||'no indicado')+escaparHTML(duplicate)+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+' · '+escaparHTML(item.fecha||'fecha no informada')+'</small></article>';
  }).join('')+(Array.isArray(state.intentosNIOSH)?state.intentosNIOSH.filter(item=>item.metadata?.condicionesDirectasNIOSH).slice(-2).reverse().map(item=>'<article class="item"><b>NIOSH · intento no aplicable</b><br><small>'+escaparHTML(item.resultado?.motivoAplicabilidad||'Revisar aplicabilidad')+' · evidencia '+escaparHTML(item.metadata?.evidenciaId||'no asociada')+'</small></article>').join(''):'');}
  select.onchange=()=>{
   rulaScopeEvidenceId=select.value;rebaScopeEvidenceId=select.value;
@@ -2096,7 +2110,7 @@ $('calcRulaBtn').onclick=async()=>{
     const metadata={caso:state.caso,tarea:state.tarea,datosObservacionales:transformado.entradaObservacional,advertenciasMetodo:x.advertencias,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,...(evidenciaIds.length===1?{evidenciaId:evidenciaIds[0]}:{}),...(posturaIds.length===1?{posturaId:posturaIds[0]}:{})};
     const guardado=registrarEvaluacion(state,snapshotRULA(transformado.entradaRULA,x,metadata),seguimiento);
     const desglose=Object.entries(x.detalle).map(([k,v])=>'<li><b>'+escaparHTML(k)+':</b> '+escaparHTML(String(v))+'</li>').join('');
-   $('rulaResult').innerHTML='<div class="result"><b>RULA '+escaparHTML(x.valorPrincipal)+'/7</b> · nivel de acción '+escaparHTML(x.nivelAccion)+'<br>'+escaparHTML(x.interpretacion.title)+' — '+escaparHTML(x.interpretacion.desc)+(x.advertencias?.length?'<p role="status"><b>Advertencias:</b> '+x.advertencias.map(escaparHTML).join(' ')+'</p>':'')+'<details><summary>Puntuaciones intermedias por lado y grupo</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+' · derivada por el motor a partir de datos confirmados por el profesional.</small></div>';
+   $('rulaResult').innerHTML=aperturaTarjetaResultado('RULA',x,'div')+'<b>RULA '+escaparHTML(x.valorPrincipal)+'/7</b> · nivel de acción '+escaparHTML(x.nivelAccion)+'<br>'+escaparHTML(x.interpretacion.title)+' — '+escaparHTML(x.interpretacion.desc)+(x.advertencias?.length?'<p role="status"><b>Advertencias:</b> '+x.advertencias.map(escaparHTML).join(' ')+'</p>':'')+'<details><summary>Puntuaciones intermedias por lado y grupo</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+' · derivada por el motor a partir de datos confirmados por el profesional.</small></div>';
    render();
    if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();
     if(!await guardarBorradorAhora())$('rulaResult').insertAdjacentHTML('beforeend','<div role="alert">El resultado está en pantalla, pero no se pudo confirmar su guardado automático. Revisá el estado de persistencia antes de cerrar.</div>');
@@ -2151,7 +2165,7 @@ $('calcRebaBtn').onclick=async()=>{
     const metadata={caso:state.caso,tarea:state.tarea,posturaId:postura?.id||null,evidenciaId,evidenciaIds,posturaIds,evidenciasSnapshot,posturasSnapshot,datosConfirmados:datosUsados,advertenciasMetodo:x.advertencias};
     const guardado=registrarEvaluacion(state,snapshotREBA(e,x,metadata),seguimiento);
     const desglose=Object.entries(x.detalle).map(([k,v])=>'<li><b>'+escaparHTML(k)+':</b> '+escaparHTML(String(v))+'</li>').join('');
-   $('rebaResult').innerHTML='<div class="result"><b>REBA '+escaparHTML(x.valorPrincipal)+'/15</b> · '+escaparHTML(x.nivelRiesgo)+' · '+escaparHTML(x.accion)+(x.advertencias?.length?'<p role="status"><b>Advertencias:</b> '+x.advertencias.map(escaparHTML).join(' ')+'</p>':'')+'<br><small>Postura/evidencia: '+escaparHTML(state.evidencias.find(item=>item.id===evidenciaId)?.descripcion||'datos generales sin evidencia')+'</small>'+
+   $('rebaResult').innerHTML=aperturaTarjetaResultado('REBA',x,'div')+'<b>REBA '+escaparHTML(x.valorPrincipal)+'/15</b> · '+escaparHTML(x.nivelRiesgo)+' · '+escaparHTML(x.accion)+(x.advertencias?.length?'<p role="status"><b>Advertencias:</b> '+x.advertencias.map(escaparHTML).join(' ')+'</p>':'')+'<br><small>Postura/evidencia: '+escaparHTML(state.evidencias.find(item=>item.id===evidenciaId)?.descripcion||'datos generales sin evidencia')+'</small>'+
       '<br><details><summary>Grupos, tablas y ajustes calculados</summary><ul>'+desglose+'</ul></details><small>Evaluación independiente '+escaparHTML(guardado.evaluacion.id)+' · '+escaparHTML(guardado.evaluacion.fecha)+'</small></div>';
    render();
    if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();
@@ -2226,7 +2240,7 @@ $('calcNioshBtn').onclick=async()=>{
    return;
   }
   const duplicado=state.resultados.length===cantidadAntes;
-  $('nioshResult').innerHTML='<div class="result"><b>LPR / RWL:</b> '+formatearNIOSH(x.detalle.RWL)+' kg · <b>LI:</b> '+formatearNIOSH(x.detalle.LI)+'<br><b>'+escaparHTML(categoriaRiesgoNIOSH(x.detalle.LI))+'</b><br><b>Aplicabilidad:</b> dentro de los rangos ingresados'+(x.advertencias.length?'<br><small>'+x.advertencias.map(escaparHTML).join('<br>')+'</small>':'')+(duplicado?'':'<br><small>Evaluación independiente '+escaparHTML(guardado.evaluacion?.id||'')+' · '+escaparHTML(guardado.evaluacion?.fecha||snapshot.fecha)+'</small>')+'</div>';
+  $('nioshResult').innerHTML=aperturaTarjetaResultado('NIOSH_LEVANTAMIENTO',x,'div')+'<b>LPR / RWL:</b> '+formatearNIOSH(x.detalle.RWL)+' kg · <b>LI:</b> '+formatearNIOSH(x.detalle.LI)+'<br><b>'+escaparHTML(categoriaRiesgoNIOSH(x.detalle.LI))+'</b><br><b>Aplicabilidad:</b> dentro de los rangos ingresados'+(x.advertencias.length?'<br><small>'+x.advertencias.map(escaparHTML).join('<br>')+'</small>':'')+(duplicado?'':'<br><small>Evaluación independiente '+escaparHTML(guardado.evaluacion?.id||'')+' · '+escaparHTML(guardado.evaluacion?.fecha||snapshot.fecha)+'</small>')+'</div>';
   render();
   if(typeof seleccionarUltimaEvaluacionComoBase==='function')seleccionarUltimaEvaluacionComoBase();
   if(!await guardarBorradorAhora())$('nioshResult').insertAdjacentHTML('beforeend','<div role="alert">El resultado quedó en pantalla, pero no se confirmó su guardado local.</div>');

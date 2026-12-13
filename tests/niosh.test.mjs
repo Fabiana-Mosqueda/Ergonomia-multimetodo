@@ -6,6 +6,7 @@ import {calcularNIOSH} from '../app/modules/niosh.js';
 import {adaptarDatosNIOSHParaAplicabilidad,evaluarAplicabilidad} from '../app/motorAplicabilidad.js';
 import {registrarResultadoNIOSH} from '../app/nioshResultados.js';
 import {registrarEvaluacion} from '../app/modules/evaluaciones.js';
+import {aperturaTarjetaResultado} from '../app/modules/semaforoRiesgo.js';
 import {normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,calcularNIOSHCompuesto,multiplicadoresNIOSH,diagnosticoCuelloBotellaNIOSH,etiquetaPuntajeEvaluacion,compararEtiquetaRiesgo} from '../app/directMethodEvaluation.js';
 
 const base={H:25,V:75,D:25,A:0,F:0.2,load:10,duration:'Corta (≤1h)',coupling:'Bueno'};
@@ -215,7 +216,7 @@ test('el manejador real de la interfaz persiste resultados e intentos NIOSH inme
       state,verificarRequisitosMetodo:()=>[],datosMetodo:()=>data,
       calcularNIOSH:()=>result,
       snapshotNIOSH:(entrada,salida,metadata)=>({metodo:{id:'NIOSH'},fecha:'t1',entrada,resultado:salida,metadata}),
-      normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,
+      normalizarSnapshotEvaluacionDirecta,categoriaRiesgoNIOSH,formatearNIOSH,aperturaTarjetaResultado,
       vinculosSeguimientoParaNuevaEvaluacion:()=>({evaluacionBaseId:null,accionCorrectivaId:null}),
       registrarResultadoNIOSH,escaparHTML:String,render:()=>{},
       guardarBorradorAhora:async()=>{saves++;return true},
