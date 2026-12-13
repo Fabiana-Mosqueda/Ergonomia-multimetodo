@@ -12,7 +12,8 @@
 - **Sección 4:** camino para PWA y Play Store.
 - **Sección 5:** cómo se hicieron las pruebas.
 - **Sección 6:** opinión sobre la idea, comparación con otras herramientas y recomendaciones de producto.
-- **Sección 7:** planilla de decisión.
+- **Sección 7:** diseño (UX/UI y colores): semáforo de riesgo aplicado y maqueta del resto.
+- **Sección 8:** planilla de decisión.
 
 Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mantenimiento o rendimiento; **Baja** = mejora opcional.
 
@@ -22,7 +23,7 @@ Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mante
 
 | Área | Estado | Comentario |
 |---|---|---|
-| Pruebas automáticas | ✅ Bien | 258 pruebas. En `main` falla 1 (problema del entorno de prueba, no de la app); corregida en esta rama. |
+| Pruebas automáticas | ✅ Bien | 258 pruebas en `main`, donde falla 1 (problema del entorno de prueba, no de la app); corregida en esta rama, que suma 6 pruebas nuevas (264). |
 | Responsive (móvil/tablet/escritorio) | ✅ Bien, con mejoras posibles | Sin desbordes horizontales a 360, 768 ni 1366 px, incluso con el caso demo cargado. En móvil la página con el caso demo mide ~14.000 px de alto. |
 | Organización según el README | ⚠️ Parcial | Los motores de cálculo están bien separados en módulos con pruebas. Pero `app/index.html` tiene 3.287 líneas, ~2.700 de JavaScript en línea, y parches posteriores que modifican comportamiento ya cargado. |
 | API de Gemini | ⚠️ Mejorable | La clave está protegida en el servidor y la validación de solicitudes es buena. El límite de uso y el control de origen no impiden el uso desde fuera del navegador. |
@@ -92,7 +93,7 @@ Corre `node --test` en cada push y pull request. Hoy el único workflow publica 
 | Primer paso para instalarla como app y para Play Store. No cambia el funcionamiento actual. | Íconos provisorios. Sin service worker la app no funciona sin conexión. |
 
 ### 2.5 README
-Se agregó una sección "Auditoría y cambios propuestos" con el enlace a este documento y se actualizó el número de pruebas (211 → 258).
+Se agregó una sección "Auditoría y cambios propuestos" con el enlace a este documento y se actualizó el número de pruebas (211 → 264, contando las 6 nuevas del semáforo).
 
 ---
 
@@ -228,7 +229,7 @@ Google Play acepta PWAs empaquetadas como TWA, sin reescribir la app:
 
 ## 5. Cómo se hicieron las pruebas
 
-- **Pruebas automáticas:** `node --test` con Node 22 → 258 pruebas, 258 aprobadas en esta rama.
+- **Pruebas automáticas:** `node --test` con Node 22 → 264 pruebas, 264 aprobadas en esta rama (incluye las 6 del semáforo).
 - **Servidores locales:** `tools/serve-local.mjs` (puerto 8000) y `servidor-unico.cjs` (puerto 8080).
 - **Navegador:** Chromium con Playwright, en 360×740 (celular, táctil), 768×1024 y 1366×900. Se cargó la app, se entró en "Evaluación técnica", se cargó el caso demo y se midieron desbordes, alto de página y errores de consola.
 - **Seguridad:** solicitudes con `curl` a rutas ocultas, rutas con `../` y al endpoint de Gemini con y sin `Origin`.
@@ -304,7 +305,89 @@ Lo que se nota es velocidad con ayuda de IA (por ejemplo, una rama de Codex): de
 
 ---
 
-## 7. Planilla de decisión
+## 7. Diseño: UX/UI y colores
+
+Revisión hecha abriendo la app en local con el caso demo, en celular (390 px) y escritorio (1366 px). Las capturas están en `docs/ux/`.
+
+### 7.1 Problema principal: el riesgo no se distinguía a simple vista
+La app existe para decir cuánto riesgo hay y qué hacer. Pero un RULA 6 (actuar pronto), un REBA 4 (riesgo medio) y un NIOSH de riesgo bajo se veían iguales: tarjeta gris con borde negro. El nivel solo aparecía escrito.
+
+| Antes | Con el semáforo (aplicado en esta rama) |
+|---|---|
+| ![Antes](ux/01-antes-resultados-movil.png) | ![Semáforo](ux/02-semaforo-resultados-movil.png) |
+
+![Historial con semáforo en escritorio](ux/03-semaforo-historial-escritorio.png)
+
+### 7.2 Semáforo de riesgo — aplicado en esta rama
+**Commit:** `feat(ui): semáforo de riesgo en los resultados y casillas alineadas`
+**Archivos:** `app/modules/semaforoRiesgo.js` (nuevo), `tests/semaforo-riesgo.test.mjs` (nuevo, 6 pruebas), `app/index.html` (CSS y 7 puntos donde se dibujan resultados), `tests/niosh.test.mjs` (la prueba que ejecuta el manejador NIOSH recibe la nueva función).
+
+Cada tarjeta de resultado lleva un color y una etiqueta escrita ("RIESGO ALTO"), en la vista de cálculo directo, en el historial y en los paneles RULA/REBA/NIOSH. **No cambia ningún cálculo**: solo lee el resultado ya calculado. El texto original de cada método se mantiene debajo.
+
+**Correspondencia usada (decisión a validar por la autora):**
+
+| Color | RULA (nivel de acción) | REBA (nivel de acción) | NIOSH (LI o CLI) |
+|---|---|---|---|
+| 🟢 Riesgo bajo | 1 | 0 (inapreciable) y 1 | ≤ 1 |
+| 🟠 Riesgo medio | 2 | 2 | > 1 y ≤ 3 |
+| 🔴 Riesgo alto | 3 | 3 | > 3 |
+| 🟥 Riesgo muy alto | 4 | 4 | — |
+
+Los cortes de NIOSH son los mismos que ya usa `categoriaRiesgoNIOSH`. Si no hay datos suficientes, la tarjeta queda neutra (sin color): no se inventa un nivel.
+
+| Ventajas | Desventajas |
+|---|---|
+| El nivel de riesgo se entiende en un segundo, también en el celular. Mismo lenguaje visual para los tres métodos. La etiqueta escrita cubre a quien no distingue colores. | Unificar métodos distintos en 4 colores es una simplificación: RULA nivel 2 ("investigar") queda en ámbar igual que REBA medio. La autora puede ajustar la tabla en un solo archivo. |
+
+**También en este commit:** las casillas de verificación (por ejemplo "Revisé las estimaciones 2D" y RULA/REBA/NIOSH) aparecían centradas arriba de su texto porque heredaban `width:100%` de los campos. Ahora quedan al lado del texto.
+
+![Casillas antes](ux/06-antes-casillas-escritorio.png)
+
+### 7.3 Maqueta del resto de los cambios (no aplicados)
+Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
+
+| Encabezado de marca y barra de etapas | Informe como acción final destacada |
+|---|---|
+| ![Encabezado y etapas](ux/04-maqueta-encabezado-etapas-movil.png) | ![Informe destacado](ux/05-maqueta-informe-destacado-movil.png) |
+
+**D1. Barra de etapas fija.** Con el caso demo la página mide ~14.000 px de alto en el celular. Una barra arriba con el estado de cada etapa ("✓ Caso · ✓ Evidencia · Métodos · Informe") permite saltar y ver el avance.
+| Ventajas | Desventajas |
+|---|---|
+| Orientación inmediata; menos desplazamiento. | Hay que calcular el estado real de cada etapa (hoy la maqueta lo simula). En el celular el encabezado fijo + la barra ocupan ~25 % de la pantalla: conviene achicar el encabezado al desplazarse. |
+
+**D2. El informe como acción final.** Hoy "Descargar informe técnico" es un botón gris secundario al final. Propuesta: botón grande y destacado, y acceso desde la barra de etapas.
+| Ventajas | Desventajas |
+|---|---|
+| Es el entregable del profesional: tiene que ser lo más fácil de encontrar. | Ninguna relevante. |
+
+**D3. Ocultar identificadores técnicos.** Los resultados muestran textos como `evidencia d4ae379b-e2c3-…-synthetic · 2026-12-13T17:25:32.948Z` y números como `1.466095983388533`. Propuesta: "Foto 1 · 13/12/2026 14:25" y dos decimales, con el identificador completo dentro de "Ver detalle técnico".
+| Ventajas | Desventajas |
+|---|---|
+| Más legible; menos ruido en el celular. | La trazabilidad sigue, pero un clic más lejos. |
+
+**D4. Un solo color para la acción principal.** Hoy hay botones en negro, dos azules, celeste y gris sin regla clara. Propuesta: azul petróleo para la acción principal, gris para las secundarias, y rojo **solo** para riesgo alto (los botones de eliminar pasan a texto rojo sin fondo, para no gastar el significado del rojo).
+
+**D5. Zona propia para cargar fotos.** El botón nativo dice "Choose File" en inglés y las fechas salen como `mm/dd/yyyy` según el idioma del navegador. Propuesta: zona "📷 Tomar o elegir foto" con arrastrar y soltar en escritorio, y fechas `dd/mm/aaaa`.
+
+**D6. Casos recientes en la pantalla inicial**, para retomar un caso sin entrar primero a la evaluación técnica.
+
+**D7. Distinguir lo que propone la IA.** Usar un color propio (violeta suave) para las sugerencias de IA pendientes de revisión, así se ve el principio "la IA propone, el profesional decide".
+
+### 7.4 Paleta propuesta
+| Uso | Color | Por qué |
+|---|---|---|
+| Marca y acción principal | Azul petróleo `#0f5f7a` | Sobrio y profesional; distinto del azul genérico. |
+| Fondo | `#f3f6f8` | Descansa la vista en uso prolongado. |
+| Texto | `#14202b` | Buen contraste. |
+| Riesgo bajo | `#15803d` | Semáforo (aplicado). |
+| Riesgo medio | `#b45309` | Semáforo (aplicado), legible sobre blanco. |
+| Riesgo alto | `#b91c1c` | Semáforo (aplicado). |
+| Riesgo muy alto | `#7f1d1d` | Semáforo (aplicado). |
+| Sugerencia de IA pendiente | Violeta suave | Separa lo propuesto de lo confirmado. |
+
+---
+
+## 8. Planilla de decisión
 
 | # | Cambio | Prioridad | Estado | ¿Aplicar? |
 |---|---|---|---|---|
@@ -330,6 +413,14 @@ Lo que se nota es velocidad con ayuda de IA (por ejemplo, una rama de Codex): de
 | P5 | Varias empresas y copia en la nube | Producto | Propuesto | ☐ Sí ☐ No |
 | P6 | Más métodos (OWAS, OCRA, Strain Index, Snook-Ciriello) | Producto | Propuesto | ☐ Sí ☐ No |
 | P7 | Funcionamiento sin conexión | Producto | Propuesto | ☐ Sí ☐ No |
+| 7.2 | Semáforo de riesgo y casillas alineadas | Diseño | En la rama | ☐ Sí ☐ No |
+| D1 | Barra de etapas fija | Diseño | Maqueta | ☐ Sí ☐ No |
+| D2 | Informe como acción final destacada | Diseño | Maqueta | ☐ Sí ☐ No |
+| D3 | Ocultar identificadores técnicos | Diseño | Propuesto | ☐ Sí ☐ No |
+| D4 | Un solo color de acción principal | Diseño | Maqueta | ☐ Sí ☐ No |
+| D5 | Zona propia para cargar fotos y fechas dd/mm/aaaa | Diseño | Propuesto | ☐ Sí ☐ No |
+| D6 | Casos recientes en la pantalla inicial | Diseño | Propuesto | ☐ Sí ☐ No |
+| D7 | Color propio para sugerencias de IA | Diseño | Propuesto | ☐ Sí ☐ No |
 
 **Para aplicar todo lo de la rama:** hacer merge de `claude/auditoria-codigo` en `main`.
 **Para aplicar solo una parte:** usar `git cherry-pick` con el commit de cada cambio, o revertir los que no se quieran después del merge.

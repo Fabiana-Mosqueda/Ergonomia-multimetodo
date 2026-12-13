@@ -40,7 +40,7 @@ Para levantamiento manual, el motor toma como referencia la **Ecuación NIOSH Re
 
 ## Verificación
 
-La suite automatizada de unidad e integración registra **258 pruebas aprobadas, 0 fallidas** en la última ejecución verificada (13/12/2026). Se puede ejecutar con:
+La suite automatizada de unidad e integración registra **264 pruebas aprobadas, 0 fallidas** en la última ejecución verificada (13/12/2026). Se puede ejecutar con:
 
 ```bash
 node --test
@@ -50,7 +50,7 @@ node --test
 
 > Cambio hecho por Ivan con Claude — 13/12/2026.
 
-Se realizó una auditoría de código (responsive, organización, API de Gemini, seguridad, rendimiento y camino a PWA / Play Store). El detalle, con ventajas y desventajas de cada cambio y una planilla para decidir cuáles aplicar, está en [`docs/AUDITORIA-2026-12-13.md`](docs/AUDITORIA-2026-12-13.md).
+Se realizó una auditoría de código (responsive, organización, API de Gemini, seguridad, rendimiento, diseño y camino a PWA / Play Store). Se agregó un semáforo de riesgo (verde, ámbar, rojo) en los resultados de RULA, REBA y NIOSH. El detalle, con ventajas y desventajas de cada cambio y una planilla para decidir cuáles aplicar, está en [`docs/AUDITORIA-2026-12-13.md`](docs/AUDITORIA-2026-12-13.md).
 
 Para levantar la app en local:
 
