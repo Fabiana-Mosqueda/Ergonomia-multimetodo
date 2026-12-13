@@ -361,7 +361,32 @@ Son D2 y D3 de la lista siguiente, ya implementados:
 |---|---|
 | Se lee sin ruido técnico, sobre todo en el celular. La trazabilidad completa queda a un clic. | "Evidencia 1" depende del orden de las evidencias en el caso: si se elimina una, la numeración visible cambia (el identificador real en el detalle técnico no). |
 
-Pendiente relacionado: "Exportar JSON de datos" sigue siendo un botón negro que compite con el del informe; se resuelve con D4.
+### 7.3 bis Un solo color para los botones — aplicado en esta rama
+**Commit:** `feat(ui): un solo color para las acciones principales`
+**Archivo:** `app/index.html` (solo estilos y atributos `style`/`class` de botones; ninguna lógica).
+
+Antes había botones en negro, dos azules distintos, celeste y gris sin regla clara. Ahora hay **tres tipos**, definidos con variables CSS (`--accion`, `--secundario`, `--peligro`) para cambiarlos en un solo lugar:
+
+| Tipo | Aspecto | Ejemplos |
+|---|---|---|
+| Acción principal | Azul petróleo `#075985`, más oscuro al pasar el mouse | Cargar caso demo, Agregar evidencia, Calcular RULA/REBA/NIOSH, Registrar acción, Descargar informe, Analizar fotografía |
+| Secundaria | Gris claro | Guardar caso, Nuevo caso, Exportar (.zip y JSON), Importar, Vincular |
+| Eliminar / quitar | Texto rojo con borde fino, **sin fondo** | Eliminar evidencia, Quitar acción, Quitar comparación |
+
+Detalles:
+- "Exportar JSON de datos" pasó a secundario: ya no compite con el informe.
+- Los botones de eliminar dejan de usar fondo rojo, así el rojo lleno queda reservado al **riesgo alto** del semáforo.
+- Un botón deshabilitado se ve atenuado (por ejemplo "Analizar fotografía" antes de elegir una foto); antes se veía igual que uno activo.
+- Los acentos celestes del modo preliminar (borde de la tarjeta seleccionada) pasan al mismo azul petróleo.
+- Verificado en celular y escritorio con el caso demo: solo aparecen esos tres estilos de botón y no hay errores.
+
+| Caso (escritorio) | Acciones (celular) | Final (celular) |
+|---|---|---|
+| ![Caso](ux/10-botones-caso-escritorio.png) | ![Acciones](ux/11-botones-acciones-movil.png) | ![Final](ux/12-botones-final-movil.png) |
+
+| Ventajas | Desventajas |
+|---|---|
+| Se reconoce de inmediato qué es la acción principal; el rojo conserva su significado de riesgo. Cambiar la marca es editar una variable. | Los controles del visor 3D y las tarjetas de modo conservan su estilo propio (no son acciones). El selector de fechas sigue mostrando el formato del navegador (D5). |
 
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
@@ -385,7 +410,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 |---|---|
 | Más legible; menos ruido en el celular. | La trazabilidad sigue, pero un clic más lejos. |
 
-**D4. Un solo color para la acción principal.** Hoy hay botones en negro, dos azules, celeste y gris sin regla clara. Propuesta: azul petróleo para la acción principal, gris para las secundarias, y rojo **solo** para riesgo alto (los botones de eliminar pasan a texto rojo sin fondo, para no gastar el significado del rojo).
+**D4. Un solo color para la acción principal** (✅ aplicado, ver 7.3 bis). Antes hay botones en negro, dos azules, celeste y gris sin regla clara. Propuesta: azul petróleo para la acción principal, gris para las secundarias, y rojo **solo** para riesgo alto (los botones de eliminar pasan a texto rojo sin fondo, para no gastar el significado del rojo).
 
 **D5. Zona propia para cargar fotos.** El botón nativo dice "Choose File" en inglés y las fechas salen como `mm/dd/yyyy` según el idioma del navegador. Propuesta: zona "📷 Tomar o elegir foto" con arrastrar y soltar en escritorio, y fechas `dd/mm/aaaa`.
 
@@ -437,7 +462,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D1 | Barra de etapas fija | Diseño | Maqueta | ☐ Sí ☐ No |
 | D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
 | D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |
-| D4 | Un solo color de acción principal | Diseño | Maqueta | ☐ Sí ☐ No |
+| D4 | Un solo color de acción principal | Diseño | En la rama | ☐ Sí ☐ No |
 | D5 | Zona propia para cargar fotos y fechas dd/mm/aaaa | Diseño | Propuesto | ☐ Sí ☐ No |
 | D6 | Casos recientes en la pantalla inicial | Diseño | Propuesto | ☐ Sí ☐ No |
 | D7 | Color propio para sugerencias de IA | Diseño | Propuesto | ☐ Sí ☐ No |
