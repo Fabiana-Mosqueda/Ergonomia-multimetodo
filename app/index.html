@@ -1658,7 +1658,7 @@ window.__LAF_BRIDGE_TECNICO__={
   for(const key of Object.keys(state))delete state[key];
   Object.assign(state,structuredClone(convertido));
   const evidencia=state.evidencias?.find(item=>item.id==='E1'||item.hallazgoOrigenId===state.hallazgoOrigenId);
-  if(evidencia&&archivo instanceof Blob){evidencia.archivoOriginal=archivo;evidencia.archivoPreparado=archivo;evidencia.mime=archivo.type||evidencia.mime;evidencia.archivoNombre=archivo.name||evidencia.archivoNombre||evidencia.nombre}
+  if(evidencia&&archivo instanceof Blob){evidencia.archivoOriginal=archivo;evidencia.archivoPreparado=archivo;evidencia.mime=archivo.type||evidencia.mime;evidencia.archivoNombre=archivo.name||evidencia.archivoNombre||evidencia.nombre;evidencia.archivoSize=archivo.size}
   cargarCamposCasoEnFormulario();
   const restored={state,assets:[]};
   // Persistir primero el registro confirmado con sus binarios; luego actualizar
@@ -2619,6 +2619,25 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
     });
   }
 
+  function leerComoDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onload = () => resolve(String(lector.result || ""));
+      lector.onerror = () => reject(new Error("No se pudo leer la fotografía."));
+      lector.readAsDataURL(blob);
+    });
+  }
+
+  async function asegurarFotoCompatible(file, dataUrl, nombre) {
+    const nombreBase = String(nombre || file?.name || "evidencia.jpg");
+    if (!file) return { file, dataUrl, nombre: nombreBase };
+    const normalizada = await normalizarFotoEntrada(file);
+    if (!normalizada.convertida) return { file, dataUrl, nombre: nombreBase };
+    const nombreJpg = nombreBase.replace(/\.[^.]+$/, "") + ".jpg";
+    const jpeg = new File([normalizada.file], nombreJpg, { type: "image/jpeg", lastModified: Date.now() });
+    return { file: jpeg, dataUrl: await leerComoDataUrl(jpeg), nombre: nombreJpg };
+  }
+
   function convertirDataUrlAFile(dataUrl, nombreBase = "evidencia-hallazgo.jpg") {
     if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:")) return null;
     try {
@@ -2695,8 +2714,8 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
     }
 
     const sector = String(referenciaOverride || document.getElementById("lafContextoBrevePre")?.value || hallazgo.sector || "").trim();
-    const fotoDataUrl = String(fotoDataUrlOverride || hallazgo.fotoDataUrl || estadoPreliminar.fotoOriginalDataUrl || estadoPreliminar.fotoEnvioDataUrl || "").trim();
-    const nombreArch = estadoPreliminar.nombreArchivo || ("evidencia-" + (hallazgo.id || "recorrida") + ".jpg");
+    let fotoDataUrl = String(fotoDataUrlOverride || hallazgo.fotoDataUrl || estadoPreliminar.fotoOriginalDataUrl || estadoPreliminar.fotoEnvioDataUrl || "").trim();
+    let nombreArch = estadoPreliminar.nombreArchivo || ("evidencia-" + (hallazgo.id || "recorrida") + ".jpg");
     const estadoActualEnMemoria = bridge.obtenerCopiaEstadoActual();
 
     // 1. Verificar si este hallazgo ya fue convertido previamente
@@ -2731,11 +2750,27 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
       forzarActualizacion = true;
     }
 
-    const archivoFile = (
+    let archivoFile = (
       !fotoDataUrlOverride && estadoPreliminar.archivoFile
         ? estadoPreliminar.archivoFile
         : convertirDataUrlAFile(fotoDataUrl, nombreArch)
     ) || convertirDataUrlAFile(fotoDataUrl, nombreArch);
+
+    // Garantiza una foto que cualquier navegador pueda mostrar: los hallazgos
+    // guardados con versiones anteriores pueden traer la foto HEIC original
+    // (Chrome no la abre y la detección de postura falla).
+    try {
+      const segura = await asegurarFotoCompatible(archivoFile, fotoDataUrl, nombreArch);
+      archivoFile = segura.file;
+      fotoDataUrl = segura.dataUrl;
+      nombreArch = segura.nombre;
+    } catch (errFoto) {
+      if (errBox) {
+        errBox.textContent = "⚠ " + (errFoto?.message || "No se pudo preparar la fotografía para la evaluación técnica.");
+        errBox.hidden = false;
+      }
+      return;
+    }
 
     try {
       // Ejecutar la secuencia transaccional de 6 pasos (solo marca como convertido después de guardar y releer de IndexedDB)
@@ -3165,6 +3200,7 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
       }
       estadoPreliminar.archivoFile = file;
       estadoPreliminar.nombreArchivo = file.name;
+      window.__LAF_ULTIMA_FOTO_DATAURL__ = prep.originalDataUrl;
       estadoPreliminar.fotoOriginalDataUrl = prep.originalDataUrl;
       estadoPreliminar.fotoEnvioDataUrl = prep.envioDataUrl;
       estadoPreliminar.mimeTypeEnvio = prep.mimeType;
@@ -3224,19 +3260,9 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
   window.__LAF_ULTIMO_ARCHIVO_FILE__ = null;
 
   // Capturar siempre el archivo y el DataURL apenas la usuaria selecciona una foto en el Modo Preliminar
-  document.addEventListener("change", (ev) => {
-    if (ev.target && ev.target.id === "lafInputFotoPre") {
-      const f = ev.target.files && ev.target.files[0];
-      if (f) {
-        window.__LAF_ULTIMO_ARCHIVO_FILE__ = f;
-        const r = new FileReader();
-        r.onload = () => {
-          window.__LAF_ULTIMA_FOTO_DATAURL__ = String(r.result || "");
-        };
-        r.readAsDataURL(f);
-      }
-    }
-  }, true);
+  // La foto ya preparada (JPEG) la publica el modo preliminar al cargarla.
+  // Antes se leía aquí el archivo original en paralelo: en Android eso puede
+  // fallar y, si era HEIC, dejaba una foto que Chrome no puede mostrar.
 
   function reconstruirFileDesdeDataUrl(dataUrl, nombre = "evidencia-recorrida.jpg") {
     if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:")) return null;
@@ -3381,8 +3407,10 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
         if (reg && reg.hallazgo) {
           inyectarFotoYDatosEnModoTecnico(reg.hallazgo, reg.fotoDataUrl || fotoVisible, reg.sector || reg.referencia || "");
         }
-      } else {
-        // Convertir desde la tarjeta recién analizada en pantalla
+      } else if (false) {
+        // Desactivado: tomaba el último hallazgo GUARDADO (no el que se convierte)
+        // y pisaba el nombre y el contexto del caso. La conversión principal
+        // (ejecutarTransicionAEvaluacionTecnica) ya completa esos datos.
         const sector = document.getElementById("lafContextoBrevePre")?.value?.trim() || "";
         const hActivo = guardados[0]?.hallazgo || {
           id: "hallazgo-pre-" + Date.now(),

@@ -447,6 +447,17 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 
 **Corrección:** ambos caminos detectan la postura de las fotos del caso, igual que al agregar una evidencia nueva. En la conversión se ejecuta recién cuando la conversión terminó y fue verificada, para no interferir con el guardado. Probado con una foto real de una persona: 33 puntos detectados, silueta y visor 3D visibles en los dos caminos.
 
+### 7.3 septies Conversión con fotos HEIC y nombre del caso — corregido
+**Commit:** `fix(preliminar): convertir siempre la foto a JPEG al pasarla al caso técnico y no pisar el nombre del caso`
+
+**Problemas (en producción, reproducidos):**
+- Un hallazgo del historial guardado con una versión anterior conservaba la foto HEIC; al convertirlo, Chrome no podía abrirla y la detección de postura fallaba ("No se pudo abrir la fotografía"). Samsung Internet sí abre HEIC, por eso ahí no se notaba.
+- Un conector antiguo, al tocar "Convertir", completaba el **nombre y el contexto del caso con el último hallazgo guardado** en lugar del que se estaba convirtiendo.
+- La evidencia convertida mostraba "0 KB" porque no se guardaba su tamaño.
+- Ese conector además volvía a leer el archivo original en paralelo, lo que en Android puede fallar.
+
+**Corrección:** antes de pasar la foto al caso técnico se verifica el formato y, si es HEIC, se convierte a JPEG (también para hallazgos del historial). Se desactivó la parte del conector que pisaba el nombre y dejó de leer el archivo en paralelo. Se guarda el tamaño real. Probado con foto nueva y con un hallazgo guardado en formato HEIC: archivo `.jpg` de 43 KB, nombre correcto, silueta y visor 3D visibles.
+
 ### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
@@ -522,6 +533,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
 | D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
 | 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.3t | Conversión con HEIC y nombre del caso | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3s | Muñeco de postura al convertir o abrir un caso | Alta | En la rama | ☐ Sí ☐ No |
 | 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | En la rama | ☐ Sí ☐ No |
 | D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
