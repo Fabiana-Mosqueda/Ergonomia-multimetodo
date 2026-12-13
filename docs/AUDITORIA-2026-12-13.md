@@ -1,19 +1,21 @@
 # Auditoría de código — Ergonomía Multimétodo
 
 > **Cambio hecho por Ivan con Claude — 13/12/2026.**
-> Rama: `claude/auditoria-codigo`. Base: `main` en `a63c093`.
-> Este documento es para que la autora decida qué aplicar. Nada de esto está en `main` hasta que ella haga el merge.
+> Rama: `claude/auditoria-codigo`. Base original: `main` en `a63c093`.
+> **Actualización 13/12/2026:** los cambios marcados «Aplicado (en main)» ya se fusionaron en `main` mediante los PR #1 a #8 y están publicados en Vercel (último merge: `1401223`). Lo marcado «Propuesto» sigue sin aplicar y queda para que la autora decida.
+> Documentos relacionados: [`REVISION-TEXTOS-2026-12-13.md`](REVISION-TEXTOS-2026-12-13.md) (propuesta de textos más cortos, sin aplicar) y [`PROMPT-GEMINI-REVISION.md`](PROMPT-GEMINI-REVISION.md) (texto para pedirle a Gemini que revise los cambios).
 
 ## Cómo leer este documento
 
 - **Sección 1:** resumen y prioridades.
-- **Sección 2:** lo que ya está aplicado en esta rama (cada cambio es un commit separado, se puede aceptar o descartar por separado).
+- **Sección 2:** lo que ya está aplicado (primero en la rama, hoy en `main`) (cada cambio es un commit separado, se puede aceptar o descartar por separado).
 - **Sección 3:** hallazgos y recomendaciones que **no** se aplicaron, con ventajas y desventajas, para decidir.
 - **Sección 4:** camino para PWA y Play Store.
 - **Sección 5:** cómo se hicieron las pruebas.
 - **Sección 6:** opinión sobre la idea, comparación con otras herramientas y recomendaciones de producto.
 - **Sección 7:** diseño (UX/UI y colores): semáforo de riesgo aplicado y maqueta del resto.
 - **Sección 8:** planilla de decisión.
+- **Sección 9:** historial de los PR fusionados.
 
 Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mantenimiento o rendimiento; **Baja** = mejora opcional.
 
@@ -23,22 +25,27 @@ Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mante
 
 | Área | Estado | Comentario |
 |---|---|---|
-| Pruebas automáticas | ✅ Bien | 258 pruebas en `main`, donde falla 1 (problema del entorno de prueba, no de la app); corregida en esta rama, que suma 11 pruebas nuevas (269). |
-| Responsive (móvil/tablet/escritorio) | ✅ Bien, con mejoras posibles | Sin desbordes horizontales a 360, 768 ni 1366 px, incluso con el caso demo cargado. En móvil la página con el caso demo mide ~14.000 px de alto. |
-| Organización según el README | ⚠️ Parcial | Los motores de cálculo están bien separados en módulos con pruebas. Pero `app/index.html` tiene 3.287 líneas, ~2.700 de JavaScript en línea, y parches posteriores que modifican comportamiento ya cargado. |
-| API de Gemini | ⚠️ Mejorable | La clave está protegida en el servidor y la validación de solicitudes es buena. El límite de uso y el control de origen no impiden el uso desde fuera del navegador. |
-| Seguridad del servidor local | ❌ Corregido en esta rama | `servidor-unico.cjs` entregaba `/.env.local` (la clave de Gemini) y archivos fuera del proyecto. |
-| PWA / Play Store | ⚠️ Base agregada | Manifiesto e íconos agregados; service worker propuesto pero no activado. |
-| CI | ⚠️ Agregado | El workflow existente publicaba en GitHub Pages sin correr pruebas. |
+| Pruebas automáticas | ✅ Bien | 282 pruebas, todas pasan (`npm test`). Eran 258 en `main` al empezar, con 1 falla del entorno de prueba, ya corregida. |
+| Responsive (móvil/tablet/escritorio) | ✅ Mejorado | Sin desbordes a 360, 390, 768 ni 1366 px. Las grillas se adaptan a teléfonos angostos. Con el caso demo, la página mide ~15.900 px de alto en un teléfono: sigue siendo muy larga (ver la revisión de textos). |
+| Fotos (HEIC del iPhone, fotos grandes, Android) | ✅ Corregido | Se convierten a JPEG y se achican antes de enviarlas. Ya no aparecen el error 413, el «NotReadableError» de Android ni «No se pudo abrir la fotografía» al convertir. |
+| Paso de Análisis preliminar a Evaluación técnica | ✅ Corregido | La foto llega como JPEG, el nombre del caso no se pisa, el tamaño del archivo se guarda bien y la segunda conversión ya no falla por el resguardo. |
+| Visor de postura 3D | ✅ Nuevo | Maniquí 3D con volumen. Completa el lado oculto en fotos de perfil y muestra la postura recomendada con colores (verde, naranja y azul) más una lista de acciones correctivas. |
+| Diseño | ✅ Aplicado | Semáforo de riesgo, color único de botones, modo oscuro, barra de etapas, recomendaciones en amarillo e informe destacado. |
+| Organización según el README | ⚠️ Parcial | Los motores de cálculo están bien separados y tienen pruebas. `app/index.html` sigue siendo grande (~3.400 líneas). |
+| API de Gemini | ⚠️ Mejorable | La clave está protegida en el servidor, pero el límite de uso no impide usarla desde fuera de la app (sección 3.1, sin aplicar). |
+| Seguridad del servidor local | ✅ Corregido (en main) | `servidor-unico.cjs` ya no entrega `/.env.local` ni archivos fuera del proyecto. |
+| PWA / Play Store | ⚠️ Base agregada | Manifiesto e íconos. El service worker **no** se activó, por decisión. |
+| CI | ✅ Agregado | Las pruebas corren en GitHub antes de publicar. |
+| Textos de la pantalla | ⚠️ Para revisar | Hay muchos textos largos o repetidos. La propuesta está en `REVISION-TEXTOS-2026-12-13.md` y no se aplicó. |
 
 **Las 3 decisiones más importantes:**
-1. Aceptar la corrección de `servidor-unico.cjs` (seguridad, sección 2.1).
-2. Proteger mejor `/api/gemini` contra uso no autorizado de la cuota (sección 3.1).
-3. Decidir si se divide `app/index.html` en módulos (sección 3.4); es la base para mantener la app y llevarla a PWA.
+1. Proteger mejor `/api/gemini` contra el uso no autorizado de la cuota (sección 3.1). Es lo más importante que queda pendiente.
+2. Revisar y aprobar los textos más cortos (`REVISION-TEXTOS-2026-12-13.md`). Es el cambio que más simplifica la app para el usuario.
+3. Decidir si se divide `app/index.html` en módulos (sección 3.4). Es la base para mantener la app y llevarla a PWA.
 
 ---
 
-## 2. Cambios aplicados en esta rama
+## 2. Cambios aplicados (en main desde el PR #1)
 
 Cada uno es un commit independiente. Si la autora no quiere alguno, se puede revertir ese commit sin afectar a los demás.
 
@@ -197,7 +204,7 @@ El proyecto ya tiene buena base de especificación (`docs/ARQUITECTURA.md`, `doc
 
 ## 4. Camino a PWA y Play Store
 
-### Paso 1 — Instalable (✅ hecho en esta rama)
+### Paso 1 — Instalable (✅ hecho, en main)
 Manifiesto, íconos y `theme-color`. En Android/Chrome ya aparece "Instalar app" o "Agregar a pantalla de inicio".
 
 ### Paso 2 — Funcionar sin conexión (propuesto, no activo)
@@ -229,7 +236,7 @@ Google Play acepta PWAs empaquetadas como TWA, sin reescribir la app:
 
 ## 5. Cómo se hicieron las pruebas
 
-- **Pruebas automáticas:** `node --test` con Node 22 → 269 pruebas, 269 aprobadas en esta rama (incluye 6 del semáforo y 5 de la presentación de resultados).
+- **Pruebas automáticas:** `node --test` con Node 22 → 282 pruebas, 282 aprobadas al 13/12/2026 (incluye las del semáforo, la presentación de resultados, el maniquí 3D, la postura recomendada, la simetría de perfil y el resguardo).
 - **Servidores locales:** `tools/serve-local.mjs` (puerto 8000) y `servidor-unico.cjs` (puerto 8080).
 - **Navegador:** Chromium con Playwright, en 360×740 (celular, táctil), 768×1024 y 1366×900. Se cargó la app, se entró en "Evaluación técnica", se cargó el caso demo y se midieron desbordes, alto de página y errores de consola.
 - **Seguridad:** solicitudes con `curl` a rutas ocultas, rutas con `../` y al endpoint de Gemini con y sin `Origin`.
@@ -312,13 +319,13 @@ Revisión hecha abriendo la app en local con el caso demo, en celular (390 px) y
 ### 7.1 Problema principal: el riesgo no se distinguía a simple vista
 La app existe para decir cuánto riesgo hay y qué hacer. Pero un RULA 6 (actuar pronto), un REBA 4 (riesgo medio) y un NIOSH de riesgo bajo se veían iguales: tarjeta gris con borde negro. El nivel solo aparecía escrito.
 
-| Antes | Con el semáforo (aplicado en esta rama) |
+| Antes | Con el semáforo (aplicado, en main) |
 |---|---|
 | ![Antes](ux/01-antes-resultados-movil.png) | ![Semáforo](ux/02-semaforo-resultados-movil.png) |
 
 ![Historial con semáforo en escritorio](ux/03-semaforo-historial-escritorio.png)
 
-### 7.2 Semáforo de riesgo — aplicado en esta rama
+### 7.2 Semáforo de riesgo — aplicado (en main)
 **Commit:** `feat(ui): semáforo de riesgo en los resultados y casillas alineadas`
 **Archivos:** `app/modules/semaforoRiesgo.js` (nuevo), `tests/semaforo-riesgo.test.mjs` (nuevo, 6 pruebas), `app/index.html` (CSS y 7 puntos donde se dibujan resultados), `tests/niosh.test.mjs` (la prueba que ejecuta el manejador NIOSH recibe la nueva función).
 
@@ -343,7 +350,7 @@ Los cortes de NIOSH son los mismos que ya usa `categoriaRiesgoNIOSH`. Si no hay 
 
 ![Casillas antes](ux/06-antes-casillas-escritorio.png)
 
-### 7.3 Resultados legibles e informe destacado — aplicado en esta rama
+### 7.3 Resultados legibles e informe destacado — aplicado (en main)
 **Commit:** `feat(ui): resultados legibles, detalle técnico plegable e informe destacado`
 **Archivos:** `app/modules/presentacionResultados.js` (nuevo), `tests/presentacion-resultados.test.mjs` (nuevo, 5 pruebas), `app/index.html`, `tests/direct-niosh-followup.test.mjs` (la prueba que ejecuta el manejador recibe las nuevas funciones).
 
@@ -361,7 +368,7 @@ Son D2 y D3 de la lista siguiente, ya implementados:
 |---|---|
 | Se lee sin ruido técnico, sobre todo en el celular. La trazabilidad completa queda a un clic. | "Evidencia 1" depende del orden de las evidencias en el caso: si se elimina una, la numeración visible cambia (el identificador real en el detalle técnico no). |
 
-### 7.3 bis Un solo color para los botones — aplicado en esta rama
+### 7.3 bis Un solo color para los botones — aplicado (en main)
 **Commit:** `feat(ui): un solo color para las acciones principales`
 **Archivo:** `app/index.html` (solo estilos y atributos `style`/`class` de botones; ninguna lógica).
 
@@ -388,7 +395,7 @@ Detalles:
 |---|---|
 | Se reconoce de inmediato qué es la acción principal; el rojo conserva su significado de riesgo. Cambiar la marca es editar una variable. | Los controles del visor 3D y las tarjetas de modo conservan su estilo propio (no son acciones). El selector de fechas sigue mostrando el formato del navegador (D5). |
 
-### 7.3 ter Modo oscuro, barra de etapas y nombres — aplicado en esta rama
+### 7.3 ter Modo oscuro, barra de etapas y nombres — aplicado (en main)
 **Commit:** `feat(ui): modo oscuro/claro, barra de etapas y nombres de secciones`
 **Archivo:** `app/index.html` (estilos, encabezado, títulos de secciones y un script corto al final; ninguna lógica de cálculo).
 
@@ -417,7 +424,7 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 |---|---|
 | Uso cómodo en planta o de noche; orientación inmediata en una página muy larga; nombres estables. | El modo oscuro necesita reglas para algunos estilos escritos "en línea" en el HTML (se resolvieron con selectores de atributo); si se agregan nuevos estilos en línea hay que revisarlos en oscuro. En el celular la barra ocupa una fila más de pantalla. |
 
-### 7.3 quater Fotos del iPhone en el análisis preliminar — corregido en esta rama
+### 7.3 quater Fotos del iPhone en el análisis preliminar — corregido (en main)
 **Commit:** `fix(preliminar): convertir HEIC y no enviar fotos que superan el límite`
 
 **Problema (también en producción):** en "Análisis preliminar", una foto que el navegador no puede abrir (por ejemplo HEIC de iPhone en Chrome) no se achicaba y se enviaba el archivo original de varios MB. Vercel rechaza cuerpos de más de 4,5 MB y respondía `413` en texto plano, que la app mostraba como "Servicio de IA no disponible (413: respuesta no JSON)".
@@ -428,7 +435,7 @@ Verificado en celular (390 px) y escritorio (1366 px) con el caso demo, en ambos
 |---|---|
 | Funciona con fotos de iPhone; el error se entiende. | La conversión HEIC descarga un módulo de `esm.sh` la primera vez (igual que ya pasa en la evaluación técnica). |
 
-### 7.3 quinquies Recomendaciones en amarillo y textos en teléfonos angostos — aplicado en esta rama
+### 7.3 quinquies Recomendaciones en amarillo y textos en teléfonos angostos — aplicado (en main)
 **Commit:** `fix(ui): recomendaciones preliminares en amarillo y grillas que entran en el teléfono`
 
 - **Color:** el recuadro "Recomendaciones preliminares" era verde, que en el semáforo significa "está bien". Ahora es **amarillo** (precaución, revisar) y dice "⚠ Recomendaciones preliminares (revisar)". También en la ficha imprimible del modo preliminar.
@@ -560,11 +567,11 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 
 | # | Cambio | Prioridad | Estado | ¿Aplicar? |
 |---|---|---|---|---|
-| 2.1 | Seguridad de `servidor-unico.cjs` | Alta | En la rama | ☐ Sí ☐ No |
-| 2.2 | Prueba del informe técnico | Media | En la rama | ☐ Sí ☐ No |
-| 2.3 | Pruebas automáticas en GitHub | Media | En la rama | ☐ Sí ☐ No |
-| 2.4 | Manifiesto e íconos PWA | Baja | En la rama | ☐ Sí ☐ No |
-| 2.5 | Nota y conteo de pruebas en el README | Baja | En la rama | ☐ Sí ☐ No |
+| 2.1 | Seguridad de `servidor-unico.cjs` | Alta | Aplicado (en main) | ☑ Ya aplicado |
+| 2.2 | Prueba del informe técnico | Media | Aplicado (en main) | ☑ Ya aplicado |
+| 2.3 | Pruebas automáticas en GitHub | Media | Aplicado (en main) | ☑ Ya aplicado |
+| 2.4 | Manifiesto e íconos PWA | Baja | Aplicado (en main) | ☑ Ya aplicado |
+| 2.5 | Nota y conteo de pruebas en el README | Baja | Aplicado (en main) | ☑ Ya aplicado |
 | 3.1 | Proteger `/api/gemini` (A + B + E) | Alta | Propuesto | ☐ Sí ☐ No |
 | 3.2 | Simplificar reintentos y limpiar `api/gemini.js` | Media | Propuesto | ☐ Sí ☐ No |
 | 3.3 | Respaldo para `crypto.randomUUID` | Media | Propuesto | ☐ Sí ☐ No |
@@ -582,24 +589,44 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | P5 | Varias empresas y copia en la nube | Producto | Propuesto | ☐ Sí ☐ No |
 | P6 | Más métodos (OWAS, OCRA, Strain Index, Snook-Ciriello) | Producto | Propuesto | ☐ Sí ☐ No |
 | P7 | Funcionamiento sin conexión | Producto | Propuesto | ☐ Sí ☐ No |
-| 7.2 | Semáforo de riesgo y casillas alineadas | Diseño | En la rama | ☐ Sí ☐ No |
-| D1 | Barra de etapas fija (sin estado de avance) | Diseño | En la rama | ☐ Sí ☐ No |
-| D8 | Modo oscuro / claro | Diseño | En la rama | ☐ Sí ☐ No |
-| D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | En la rama | ☐ Sí ☐ No |
-| 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | En la rama | ☐ Sí ☐ No |
-| 7.3x | Postura recomendada y acciones correctivas en el maniquí | Producto | En la rama | ☐ Sí ☐ No |
-| 7.3w | Lado oculto en fotos de perfil | Alta | En la rama | ☐ Sí ☐ No |
-| 7.3v | Maniquí 3D en el visor de postura | Diseño | En la rama | ☐ Sí ☐ No |
-| 7.3u | Segunda conversión bloqueada por el resguardo | Alta | En la rama | ☐ Sí ☐ No |
-| 7.3t | Conversión con HEIC y nombre del caso | Alta | En la rama | ☐ Sí ☐ No |
-| 7.3s | Muñeco de postura al convertir o abrir un caso | Alta | En la rama | ☐ Sí ☐ No |
-| 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | En la rama | ☐ Sí ☐ No |
-| D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
-| D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |
-| D4 | Un solo color de acción principal | Diseño | En la rama | ☐ Sí ☐ No |
+| 7.2 | Semáforo de riesgo y casillas alineadas | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| D1 | Barra de etapas fija (sin estado de avance) | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| D8 | Modo oscuro / claro | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| D9 | Nombres de secciones fijos y título sin "MVP" | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3qq | Recomendaciones en amarillo y grillas para teléfonos angostos | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3x | Postura recomendada y acciones correctivas en el maniquí | Producto | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3w | Lado oculto en fotos de perfil | Alta | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3v | Maniquí 3D en el visor de postura | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3u | Segunda conversión bloqueada por el resguardo | Alta | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3t | Conversión con HEIC y nombre del caso | Alta | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3s | Muñeco de postura al convertir o abrir un caso | Alta | Aplicado (en main) | ☑ Ya aplicado |
+| 7.3q | Fotos HEIC / grandes en el análisis preliminar (error 413) | Alta | Aplicado (en main) | ☑ Ya aplicado |
+| D2 | Informe como acción final destacada | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | Aplicado (en main) | ☑ Ya aplicado |
+| D4 | Un solo color de acción principal | Diseño | Aplicado (en main) | ☑ Ya aplicado |
 | D5 | Zona propia para cargar fotos y fechas dd/mm/aaaa | Diseño | Propuesto | ☐ Sí ☐ No |
 | D6 | Casos recientes en la pantalla inicial | Diseño | Propuesto | ☐ Sí ☐ No |
 | D7 | Color propio para sugerencias de IA | Diseño | Propuesto | ☐ Sí ☐ No |
+| T1 | Textos más cortos y claros (ver `REVISION-TEXTOS-2026-12-13.md`) | Diseño | Propuesto | ☐ Sí ☐ No |
 
-**Para aplicar todo lo de la rama:** hacer merge de `claude/auditoria-codigo` en `main`.
-**Para aplicar solo una parte:** usar `git cherry-pick` con el commit de cada cambio, o revertir los que no se quieran después del merge.
+**Lo «Aplicado (en main)» ya está publicado.** Si algún cambio no se quiere, se puede deshacer con `git revert` del commit correspondiente (lista en la sección 9).
+**Lo «Propuesto» no está en el código.** Para aplicarlo, hay que pedirlo y se hará en la rama `claude/auditoria-codigo` con su propio PR.
+
+---
+
+## 9. Historial de PR fusionados en `main`
+
+> Cambio hecho por Ivan con Claude — 13/12/2026.
+
+| PR | Commit principal | Qué cambió |
+|---|---|---|
+| #1 | `bc23fbe` … `d97e97c` (16 commits) | Auditoría inicial: seguridad del servidor local, pruebas en GitHub, manifiesto PWA, semáforo de riesgo, resultados legibles, informe destacado, color único de botones, modo oscuro, barra de etapas, nombres de secciones, fotos HEIC y grandes en el análisis preliminar (error 413), lectura única de la foto en Android, recomendaciones en amarillo y grillas para teléfonos angostos. |
+| #2 | `8293de9` | El muñeco de postura se detecta al convertir un hallazgo y al abrir un caso guardado. |
+| #3 | `435b644` | La foto convertida pasa como JPEG al caso técnico. |
+| #4 | `86cc092` | La foto se normaliza siempre al convertir y el conector antiguo ya no pisa el nombre del caso ni deja el archivo en 0 KB. |
+| #5 | `965f979` | El resguardo previo a la conversión conserva las fotos, así que la segunda conversión ya no falla con «falta archivo original». |
+| #6 | `6999cb5` | Maniquí 3D con volumen en el visor de postura (`app/modules/maniqui3D.js`). |
+| #7 | `8f447df` | El lado oculto en fotos de perfil se completa respecto del plano del cuerpo, así que brazo y pierna ya no quedan cruzados. |
+| #8 | `47d6bbf` | Postura recomendada con los modos Actual, Corregida y Comparar, puntos de color y lista de acciones correctivas (`app/modules/posturaCorregida.js`). |
+
+**Verificación:** cada PR se probó con `npm test` y en un navegador real (Playwright, 390 px y escritorio), comparando el código anterior con el nuevo. Vercel publicó cada merge sin errores.

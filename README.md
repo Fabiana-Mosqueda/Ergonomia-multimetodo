@@ -52,6 +52,11 @@ node --test
 
 Se realizó una auditoría de código (responsive, organización, API de Gemini, seguridad, rendimiento, diseño y camino a PWA / Play Store). Se agregó un semáforo de riesgo (verde, ámbar, rojo) en los resultados de RULA, REBA y NIOSH, resultados más legibles (identificadores técnicos plegados, fechas dd/mm/aaaa) el botón del informe técnico destacado, un solo color para los botones principales, modo oscuro / claro, una barra de etapas para moverse por la evaluación y nombres de secciones más claros. El detalle, con ventajas y desventajas de cada cambio y una planilla para decidir cuáles aplicar, está en [`docs/AUDITORIA-2026-12-13.md`](docs/AUDITORIA-2026-12-13.md).
 
+También se corrigió el paso de fotos (HEIC, fotos grandes, Android) entre el análisis preliminar y la evaluación técnica, y se agregó al visor de postura un maniquí 3D con la postura recomendada y las acciones correctivas. Para revisar:
+
+- [`docs/REVISION-TEXTOS-2026-12-13.md`](docs/REVISION-TEXTOS-2026-12-13.md): propuesta de textos más cortos y mejoras de UX/UI (sin aplicar).
+- [`docs/PROMPT-GEMINI-REVISION.md`](docs/PROMPT-GEMINI-REVISION.md): texto para pedirle a Gemini una revisión de todos los cambios.
+
 Para levantar la app en local:
 
 ```bash
