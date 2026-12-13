@@ -56,7 +56,8 @@ export function construirPiezasManiqui(puntos, origen = new Map()) {
   if (ci && cd) {
     const poligono = [hi, hd, cd, ci];
     const profundidad = poligono.reduce((s, q) => s + q.z, 0) / 4;
-    piezas.push({ tipo: 'tronco', segmento: 'Tronco', poligono, radio: r('tronco'), profundidad, reconstruido: rec(11, 12, 23, 24) });
+    // El tronco se ve sólido aunque falte un lado: el visible alcanza para ubicarlo.
+    piezas.push({ tipo: 'tronco', segmento: 'Tronco', poligono, radio: r('tronco'), profundidad, reconstruido: false });
     piezas.push({ tipo: 'capsula', segmento: 'Piernas', a: ci, b: cd, radio: r('muslo') * 1.05, profundidad: (ci.z + cd.z) / 2 + 1e-4, reconstruido: rec(23, 24) });
   }
 

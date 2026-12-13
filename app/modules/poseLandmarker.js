@@ -65,27 +65,35 @@ export function resumirDeteccion(resultado,{umbral=UMBRAL_VISIBILIDAD}={}){
 export function completarPosePorSimetria(points,{umbral=UMBRAL_VISIBILIDAD}={}){
  const visibles=(Array.isArray(points)?points:[]).filter(point=>Number.isInteger(point?.index)&&Number.isFinite(Number(point.x))&&Number.isFinite(Number(point.y))&&Number.isFinite(Number(point.z))&&(point.visibility===undefined||Number(point.visibility)>=umbral)).map(point=>({...point,x:Number(point.x),y:Number(point.y),z:Number(point.z)}));
  const byIndex=new Map(visibles.map(point=>[point.index,point]));
- const ys=visibles.map(point=>point.y),height=ys.length?Math.max(...ys)-Math.min(...ys):1,lateralOffset=Math.max(.035,height*.045),depthOffset=Math.max(.025,height*.035);
- const midline=()=>{
-  for(const [a,b] of [[11,12],[23,24]])if(byIndex.has(a)&&byIndex.has(b))return (byIndex.get(a).x+byIndex.get(b).x)/2;
-  if(byIndex.has(0))return byIndex.get(0).x;
-  return null;
- };
+ const ys=visibles.map(point=>point.y),height=ys.length?Math.max(...ys)-Math.min(...ys):1;
+ // Eje lateral del cuerpo (izquierda → derecha) a partir de un par visible de
+ // hombros o caderas. El lado oculto se refleja respecto del plano medio del
+ // cuerpo, no respecto de la cámara: en una foto de perfil ese plano queda casi
+ // de frente a la cámara y reflejar en X mandaba el brazo o la pierna oculta
+ // hacia el lado contrario. (Cambio hecho por Ivan con Claude — 13/12/2026.)
+ let eje=null;
+ for(const [a,b] of [[11,12],[23,24]]){
+  if(!byIndex.has(a)||!byIndex.has(b))continue;
+  const A=byIndex.get(a),B=byIndex.get(b),v={x:B.x-A.x,y:B.y-A.y,z:B.z-A.z},n=Math.hypot(v.x,v.y,v.z);
+  if(n<1e-6)continue;
+  eje={c:{x:(A.x+B.x)/2,y:(A.y+B.y)/2,z:(A.z+B.z)/2},u:{x:v.x/n,y:v.y/n,z:v.z/n},ancho:n};
+  break;
+ }
+ // Sin ningún par visible (perfil puro): el lado oculto va detrás del visible.
+ const separacion=Math.max(.12,height*.2),minimo=Math.max(.035,height*.045);
  const pairs=[[11,12],[13,14],[15,16],[17,18],[19,20],[21,22],[23,24],[25,26],[27,28],[29,30],[31,32]];
  for(const [left,right] of pairs){
   const hasLeft=byIndex.has(left),hasRight=byIndex.has(right);
   if(hasLeft===hasRight)continue;
-  const sourceIndex=hasLeft?left:right,targetIndex=hasLeft?right:left,source=byIndex.get(sourceIndex),direction=hasLeft?1:-1;
-  let center=midline();
-  if(center===null){
-   const shoulder=byIndex.get(hasLeft?11:12),hip=byIndex.get(hasLeft?23:24);
-   if(shoulder&&hip)center=(shoulder.x+hip.x)/2+direction*lateralOffset/2;
-   else center=source.x+direction*lateralOffset/2;
-  }
-  let x=2*center-source.x;
-  if(Math.abs(x-source.x)<lateralOffset/2)x=source.x+direction*lateralOffset;
-  const reconstructed={...source,index:targetIndex,x,y:source.y,z:source.z+depthOffset,visibility:1,reconstructed:true};
-  byIndex.set(targetIndex,reconstructed);
+  const sourceIndex=hasLeft?left:right,targetIndex=hasLeft?right:left,source=byIndex.get(sourceIndex);
+  let destino;
+  if(eje){
+   const d=(source.x-eje.c.x)*eje.u.x+(source.y-eje.c.y)*eje.u.y+(source.z-eje.c.z)*eje.u.z;
+   destino={x:source.x-2*d*eje.u.x,y:source.y-2*d*eje.u.y,z:source.z-2*d*eje.u.z};
+   // Si el punto quedó sobre el plano medio, se separa hacia el lado que le corresponde.
+   if(Math.abs(2*d)<minimo){const s=hasLeft?1:-1,k=Math.max(minimo,eje.ancho*.5);destino={x:source.x+s*k*eje.u.x,y:source.y+s*k*eje.u.y,z:source.z+s*k*eje.u.z}}
+  }else destino={x:source.x,y:source.y,z:source.z+separacion};
+  byIndex.set(targetIndex,{...source,index:targetIndex,...destino,visibility:1,reconstructed:true});
  }
  return [...byIndex.values()].sort((a,b)=>a.index-b.index);
 }
