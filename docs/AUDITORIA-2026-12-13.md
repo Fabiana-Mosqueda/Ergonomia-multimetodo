@@ -11,7 +11,8 @@
 - **Sección 3:** hallazgos y recomendaciones que **no** se aplicaron, con ventajas y desventajas, para decidir.
 - **Sección 4:** camino para PWA y Play Store.
 - **Sección 5:** cómo se hicieron las pruebas.
-- **Sección 6:** planilla de decisión.
+- **Sección 6:** opinión sobre la idea, comparación con otras herramientas y recomendaciones de producto.
+- **Sección 7:** planilla de decisión.
 
 Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mantenimiento o rendimiento; **Baja** = mejora opcional.
 
@@ -235,7 +236,75 @@ Google Play acepta PWAs empaquetadas como TWA, sin reescribir la app:
 
 ---
 
-## 6. Planilla de decisión
+## 6. La idea, otras herramientas y recomendaciones de producto
+
+Esta sección no es técnica: es una opinión sobre el producto, para que la autora la considere.
+
+### 6.1 Opinión sobre la idea
+La idea es buena y está bien enfocada. Lo más valioso es el principio rector: **"la IA propone, el algoritmo calcula, el profesional decide"**. Muchas herramientas de IA para ergonomía dan un puntaje automático y lo presentan como resultado final. Esta app separa lo que estima la IA de lo que confirma el profesional y conserva el registro de cada paso, algo importante cuando el informe puede terminar en una inspección o en un juicio.
+
+**La ventaja más fuerte es la Res. SRT 886/2015 como eje.** En una búsqueda (13/12/2026) no se encontró ningún software que implemente el protocolo 886: solo la norma, material de cátedra y planillas de las ART. Las herramientas internacionales calculan RULA, REBA o NIOSH, pero no siguen el protocolo argentino.
+
+### 6.2 Herramientas parecidas
+| Herramienta | Qué hace | Fuente |
+|---|---|---|
+| TuMeke | RULA, REBA y NIOSH desde video con el celular; difumina caras. Es la más parecida. | [App Store](https://apps.apple.com/gb/app/tumeke/id1477099693) |
+| RiskAI | REBA, NIOSH, MAC y ART desde celular o tablet. | Resultado de búsqueda (sin enlace verificado) |
+| VelocityEHS | Plataforma de ergonomía para grandes empresas. | Conocimiento previo, no verificado ahora |
+| Kinebot | Herramienta brasileña de análisis ergonómico con video. | Conocimiento previo, no verificado ahora |
+| Ergonautas | Web gratuita en español con muchos métodos de cálculo manual. | Conocimiento previo, no verificado ahora |
+
+Estudio relacionado: un sistema de 2026 que usa MediaPipe, como esta app, coincidió con el experto en el **84 %** de los casos de REBA, pero bastante menos en RULA ([arxiv 2601.17571](https://arxiv.org/pdf/2601.17571)). Es un aviso útil: la estimación de RULA por cámara es la menos confiable.
+
+**Ninguna combina normativa argentina, trazabilidad del protocolo y seguimiento antes/después de una medida.** Ese es el nicho de esta app.
+
+**Recomendación de posicionamiento:** no competir con TuMeke en "IA que puntúa sola", sino ser **la herramienta del profesional argentino que cumple con la 886**.
+
+### 6.3 Recomendaciones de producto, por importancia
+
+**P1. Video, no solo fotos.** Una foto es un instante, y RULA y REBA piden la postura más exigente o la más frecuente. Con video se puede tomar automáticamente el cuadro de peor postura y estimar cuánto tiempo y cuántas veces se repite, algo que hoy se carga a mano.
+| Ventajas | Desventajas |
+|---|---|
+| Resultados más representativos; iguala a la competencia. | Procesar video en el celular es pesado; más consumo de batería y de cuota de Gemini si se envían cuadros. |
+
+**P2. Generar las planillas oficiales del protocolo 886.** Es lo que piden la ART y la SRT, con el mismo formato. Si la app las arma listas para firmar, el profesional ahorra horas.
+| Ventajas | Desventajas |
+|---|---|
+| Es lo que más ayudaría a que la adopten; diferencia única frente a herramientas extranjeras. | Hay que seguir el formato exacto y actualizarlo si la SRT lo cambia. |
+
+**P3. Validarla con casos reales.** Comparar los resultados de la app con los de ergónomos en 30 a 50 casos y publicar el porcentaje de acuerdo.
+| Ventajas | Desventajas |
+|---|---|
+| Credibilidad frente a peritos, ART y competidores; detecta dónde falla (probablemente RULA). | Requiere tiempo, casos con consentimiento y colaboración de otros profesionales. |
+
+**P4. Privacidad desde el diseño.** Las fotos de trabajadores son datos personales (Ley 25.326) y hoy se envían a Gemini. Difuminar las caras antes de enviarlas, registrar el consentimiento y aclarar qué se envía a Google.
+| Ventajas | Desventajas |
+|---|---|
+| Requisito para Play Store y para empresas grandes; reduce el riesgo legal. | Difuminar en el dispositivo agrega procesamiento; hay que redactar textos de consentimiento. |
+
+**P5. Gestión de varias empresas y puestos, con copia en la nube.** Hoy cada caso vive en el navegador de un dispositivo: si se borra el navegador, se pierde.
+| Ventajas | Desventajas |
+|---|---|
+| Un profesional que atiende muchas empresas tiene listado, historial por puesto y respaldo. | Requiere backend, cuentas de usuario y costos de servidor; más responsabilidad sobre datos personales. |
+
+**P6. Más métodos.** OWAS, OCRA y Strain Index para movimientos repetitivos; Snook y Ciriello para empujar y arrastrar. La 886 los admite y hoy la app cubre sobre todo posturas y levantamiento.
+| Ventajas | Desventajas |
+|---|---|
+| Cubre más tareas reales con una sola herramienta. | Cada método necesita su especificación, fuente verificada y pruebas. |
+
+**P7. Funcionar sin conexión en el puesto** (la PWA de la sección 4), porque en depósitos y fábricas suele no haber señal.
+| Ventajas | Desventajas |
+|---|---|
+| Trabajo de campo sin depender de la señal. | Ver desventajas del service worker en la sección 4. |
+
+### 6.4 Sobre el proceso (SDD)
+El proyecto **sí** tiene prácticas de especificación: documentos de arquitectura, convenciones para los límites de cada método, decisiones pendientes, principios escritos y 258 pruebas. La autora incluso frenó un cambio en las tablas de RULA hasta verificar la fuente. Eso ya es trabajar con especificaciones.
+
+Lo que se nota es velocidad con ayuda de IA (por ejemplo, una rama de Codex): de ahí el HTML enorme, los parches al final y los servidores locales duplicados. No hace falta cambiar la forma de trabajar, sino formalizarla (sección 3.8): especificación corta con criterios de aceptación antes de cada función, una prueba por criterio y decisiones registradas con fecha.
+
+---
+
+## 7. Planilla de decisión
 
 | # | Cambio | Prioridad | Estado | ¿Aplicar? |
 |---|---|---|---|---|
@@ -254,6 +323,13 @@ Google Play acepta PWAs empaquetadas como TWA, sin reescribir la app:
 | 3.8 | Especificaciones (SDD) y ADR | Baja | Propuesto | ☐ Sí ☐ No |
 | 4.2 | Activar el service worker | Baja | Propuesto | ☐ Sí ☐ No |
 | 4.3 | Publicar en Play Store (TWA) | Baja | Propuesto | ☐ Sí ☐ No |
+| P1 | Análisis por video | Producto | Propuesto | ☐ Sí ☐ No |
+| P2 | Planillas oficiales del protocolo 886 | Producto | Propuesto | ☐ Sí ☐ No |
+| P3 | Validación con casos reales | Producto | Propuesto | ☐ Sí ☐ No |
+| P4 | Privacidad: caras difuminadas y consentimiento | Producto | Propuesto | ☐ Sí ☐ No |
+| P5 | Varias empresas y copia en la nube | Producto | Propuesto | ☐ Sí ☐ No |
+| P6 | Más métodos (OWAS, OCRA, Strain Index, Snook-Ciriello) | Producto | Propuesto | ☐ Sí ☐ No |
+| P7 | Funcionamiento sin conexión | Producto | Propuesto | ☐ Sí ☐ No |
 
 **Para aplicar todo lo de la rama:** hacer merge de `claude/auditoria-codigo` en `main`.
 **Para aplicar solo una parte:** usar `git cherry-pick` con el commit de cada cambio, o revertir los que no se quieran después del merge.
