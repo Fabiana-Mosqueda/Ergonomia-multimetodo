@@ -3109,8 +3109,22 @@ import { normalizarFotoEntrada } from "./modules/heicPhoto.js";
     document.getElementById("lafBtnModoEvaluacionTecnica").addEventListener("click", () => mostrarModalidad("TECNICA"));
 
     document.getElementById("lafInputFotoPre").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+      const elegido = e.target.files?.[0];
+      if (!elegido) return;
+      // Se lee el archivo una sola vez y enseguida: en Android (selector de fotos,
+      // Google Fotos) el permiso de lectura puede vencer si se vuelve a leer después.
+      let file;
+      try {
+        const bytes = await elegido.arrayBuffer();
+        file = new File([bytes], elegido.name || "foto.jpg", { type: elegido.type || "", lastModified: elegido.lastModified || Date.now() });
+      } catch (_) {
+        const errLectura = document.getElementById("lafErrorPreBox");
+        if (errLectura) {
+          errLectura.textContent = "⚠ No se pudo leer la foto. Si está en Google Fotos o en la nube, descargala al teléfono y elegila de nuevo (o elegila desde la galería o la cámara).";
+          errLectura.hidden = false;
+        }
+        return;
+      }
       const errBoxCarga = document.getElementById("lafErrorPreBox");
       const msgCarga = document.getElementById("lafEstadoPreMsg");
       const btnCarga = document.getElementById("lafBtnEjecutarPre");
