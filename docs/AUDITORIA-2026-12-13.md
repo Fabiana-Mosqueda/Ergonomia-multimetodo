@@ -23,7 +23,7 @@ Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mante
 
 | Área | Estado | Comentario |
 |---|---|---|
-| Pruebas automáticas | ✅ Bien | 258 pruebas en `main`, donde falla 1 (problema del entorno de prueba, no de la app); corregida en esta rama, que suma 6 pruebas nuevas (264). |
+| Pruebas automáticas | ✅ Bien | 258 pruebas en `main`, donde falla 1 (problema del entorno de prueba, no de la app); corregida en esta rama, que suma 11 pruebas nuevas (269). |
 | Responsive (móvil/tablet/escritorio) | ✅ Bien, con mejoras posibles | Sin desbordes horizontales a 360, 768 ni 1366 px, incluso con el caso demo cargado. En móvil la página con el caso demo mide ~14.000 px de alto. |
 | Organización según el README | ⚠️ Parcial | Los motores de cálculo están bien separados en módulos con pruebas. Pero `app/index.html` tiene 3.287 líneas, ~2.700 de JavaScript en línea, y parches posteriores que modifican comportamiento ya cargado. |
 | API de Gemini | ⚠️ Mejorable | La clave está protegida en el servidor y la validación de solicitudes es buena. El límite de uso y el control de origen no impiden el uso desde fuera del navegador. |
@@ -93,7 +93,7 @@ Corre `node --test` en cada push y pull request. Hoy el único workflow publica 
 | Primer paso para instalarla como app y para Play Store. No cambia el funcionamiento actual. | Íconos provisorios. Sin service worker la app no funciona sin conexión. |
 
 ### 2.5 README
-Se agregó una sección "Auditoría y cambios propuestos" con el enlace a este documento y se actualizó el número de pruebas (211 → 264, contando las 6 nuevas del semáforo).
+Se agregó una sección "Auditoría y cambios propuestos" con el enlace a este documento y se actualizó el número de pruebas (211 → 269, contando las 11 nuevas de diseño).
 
 ---
 
@@ -229,7 +229,7 @@ Google Play acepta PWAs empaquetadas como TWA, sin reescribir la app:
 
 ## 5. Cómo se hicieron las pruebas
 
-- **Pruebas automáticas:** `node --test` con Node 22 → 264 pruebas, 264 aprobadas en esta rama (incluye las 6 del semáforo).
+- **Pruebas automáticas:** `node --test` con Node 22 → 269 pruebas, 269 aprobadas en esta rama (incluye 6 del semáforo y 5 de la presentación de resultados).
 - **Servidores locales:** `tools/serve-local.mjs` (puerto 8000) y `servidor-unico.cjs` (puerto 8080).
 - **Navegador:** Chromium con Playwright, en 360×740 (celular, táctil), 768×1024 y 1366×900. Se cargó la app, se entró en "Evaluación técnica", se cargó el caso demo y se midieron desbordes, alto de página y errores de consola.
 - **Seguridad:** solicitudes con `curl` a rutas ocultas, rutas con `../` y al endpoint de Gemini con y sin `Origin`.
@@ -343,7 +343,27 @@ Los cortes de NIOSH son los mismos que ya usa `categoriaRiesgoNIOSH`. Si no hay 
 
 ![Casillas antes](ux/06-antes-casillas-escritorio.png)
 
-### 7.3 Maqueta del resto de los cambios (no aplicados)
+### 7.3 Resultados legibles e informe destacado — aplicado en esta rama
+**Commit:** `feat(ui): resultados legibles, detalle técnico plegable e informe destacado`
+**Archivos:** `app/modules/presentacionResultados.js` (nuevo), `tests/presentacion-resultados.test.mjs` (nuevo, 5 pruebas), `app/index.html`, `tests/direct-niosh-followup.test.mjs` (la prueba que ejecuta el manejador recibe las nuevas funciones).
+
+Son D2 y D3 de la lista siguiente, ya implementados:
+- **Identificadores técnicos plegados (D3):** donde antes se leía `evidencia d4ae379b-…-synthetic · 2026-12-13T17:25:32.948Z` ahora se lee "Evidencia 1 · 13/12/2026 17:36". El identificador completo y la marca de tiempo original **siguen disponibles** en "Ver detalle técnico", así que la trazabilidad no se pierde. Se aplica en cálculo directo, historial, intentos NIOSH no aplicables y acciones correctivas.
+- **Fechas en formato dd/mm/aaaa** en esos mismos lugares. Las fechas sin hora (por ejemplo, vencimientos) no se corren de día por la zona horaria.
+- **Puntaje redondeado** en la comparación antes/después: `1.466095983388533 → 0.5889534420034233` pasa a `1.47 → 0.59`. Es solo la presentación: el valor guardado no cambia.
+- **Informe destacado (D2):** "📄 Descargar informe técnico del caso" pasa de botón gris secundario a botón grande en azul petróleo, de ancho completo. Se verificó que sigue descargando el informe en celular y en escritorio. Se usó azul (color de marca) y no verde, para no confundirlo con "riesgo bajo" del semáforo.
+
+| Cálculo directo legible | Detalle técnico abierto | Informe destacado |
+|---|---|---|
+| ![Legible](ux/07-legible-calculo-directo-escritorio.png) | ![Detalle técnico](ux/08-detalle-tecnico-movil.png) | ![Botón informe](ux/09-boton-informe-movil.png) |
+
+| Ventajas | Desventajas |
+|---|---|
+| Se lee sin ruido técnico, sobre todo en el celular. La trazabilidad completa queda a un clic. | "Evidencia 1" depende del orden de las evidencias en el caso: si se elimina una, la numeración visible cambia (el identificador real en el detalle técnico no). |
+
+Pendiente relacionado: "Exportar JSON de datos" sigue siendo un botón negro que compite con el del informe; se resuelve con D4.
+
+### 7.4 Maqueta del resto de los cambios (no aplicados)
 Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hicieron aplicando estilos temporales sobre la app, **sin cambiar el código**.
 
 | Encabezado de marca y barra de etapas | Informe como acción final destacada |
@@ -355,12 +375,12 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 |---|---|
 | Orientación inmediata; menos desplazamiento. | Hay que calcular el estado real de cada etapa (hoy la maqueta lo simula). En el celular el encabezado fijo + la barra ocupan ~25 % de la pantalla: conviene achicar el encabezado al desplazarse. |
 
-**D2. El informe como acción final.** Hoy "Descargar informe técnico" es un botón gris secundario al final. Propuesta: botón grande y destacado, y acceso desde la barra de etapas.
+**D2. El informe como acción final** (✅ aplicado, ver 7.3). Antes "Descargar informe técnico" es un botón gris secundario al final. Propuesta: botón grande y destacado, y acceso desde la barra de etapas.
 | Ventajas | Desventajas |
 |---|---|
 | Es el entregable del profesional: tiene que ser lo más fácil de encontrar. | Ninguna relevante. |
 
-**D3. Ocultar identificadores técnicos.** Los resultados muestran textos como `evidencia d4ae379b-e2c3-…-synthetic · 2026-12-13T17:25:32.948Z` y números como `1.466095983388533`. Propuesta: "Foto 1 · 13/12/2026 14:25" y dos decimales, con el identificador completo dentro de "Ver detalle técnico".
+**D3. Ocultar identificadores técnicos** (✅ aplicado, ver 7.3). Los resultados mostraban textos como `evidencia d4ae379b-e2c3-…-synthetic · 2026-12-13T17:25:32.948Z` y números como `1.466095983388533`. Propuesta: "Foto 1 · 13/12/2026 14:25" y dos decimales, con el identificador completo dentro de "Ver detalle técnico".
 | Ventajas | Desventajas |
 |---|---|
 | Más legible; menos ruido en el celular. | La trazabilidad sigue, pero un clic más lejos. |
@@ -373,7 +393,7 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 
 **D7. Distinguir lo que propone la IA.** Usar un color propio (violeta suave) para las sugerencias de IA pendientes de revisión, así se ve el principio "la IA propone, el profesional decide".
 
-### 7.4 Paleta propuesta
+### 7.5 Paleta propuesta
 | Uso | Color | Por qué |
 |---|---|---|
 | Marca y acción principal | Azul petróleo `#0f5f7a` | Sobrio y profesional; distinto del azul genérico. |
@@ -415,8 +435,8 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | P7 | Funcionamiento sin conexión | Producto | Propuesto | ☐ Sí ☐ No |
 | 7.2 | Semáforo de riesgo y casillas alineadas | Diseño | En la rama | ☐ Sí ☐ No |
 | D1 | Barra de etapas fija | Diseño | Maqueta | ☐ Sí ☐ No |
-| D2 | Informe como acción final destacada | Diseño | Maqueta | ☐ Sí ☐ No |
-| D3 | Ocultar identificadores técnicos | Diseño | Propuesto | ☐ Sí ☐ No |
+| D2 | Informe como acción final destacada | Diseño | En la rama | ☐ Sí ☐ No |
+| D3 | Identificadores plegados, fechas dd/mm/aaaa y puntaje redondeado | Diseño | En la rama | ☐ Sí ☐ No |
 | D4 | Un solo color de acción principal | Diseño | Maqueta | ☐ Sí ☐ No |
 | D5 | Zona propia para cargar fotos y fechas dd/mm/aaaa | Diseño | Propuesto | ☐ Sí ☐ No |
 | D6 | Casos recientes en la pantalla inicial | Diseño | Propuesto | ☐ Sí ☐ No |
