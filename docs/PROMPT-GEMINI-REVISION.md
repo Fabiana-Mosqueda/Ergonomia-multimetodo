@@ -16,7 +16,7 @@ Sos un revisor técnico senior en desarrollo web y en ergonomía laboral (Argent
   2. **Evaluación técnica:** evidencias, validación profesional, factores de la Planilla 1 de la Res. 886, cálculo de RULA, REBA y NIOSH, seguimiento antes/después e informe técnico.
 - La idea central es que **la IA propone, el algoritmo calcula y el profesional valida**.
 - La detección de postura usa MediaPipe Pose Landmarker en el navegador, y la foto no se envía a ningún servidor para eso. Los casos se guardan en IndexedDB del navegador.
-- Las pruebas automáticas se corren con `npm test` (`node --test`). Hoy son 282 y todas pasan.
+- Las pruebas automáticas se corren con `node --test`. Hoy son 282 y todas pasan.
 
 ## Qué se hizo (13/12/2026, 8 pull requests ya fusionados en `main`)
 

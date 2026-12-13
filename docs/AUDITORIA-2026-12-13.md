@@ -25,7 +25,7 @@ Prioridad: **Alta** = riesgo de seguridad o de datos; **Media** = calidad, mante
 
 | Área | Estado | Comentario |
 |---|---|---|
-| Pruebas automáticas | ✅ Bien | 282 pruebas, todas pasan (`npm test`). Eran 258 en `main` al empezar, con 1 falla del entorno de prueba, ya corregida. |
+| Pruebas automáticas | ✅ Bien | 282 pruebas, todas pasan (`node --test`). Eran 258 en `main` al empezar, con 1 falla del entorno de prueba, ya corregida. |
 | Responsive (móvil/tablet/escritorio) | ✅ Mejorado | Sin desbordes a 360, 390, 768 ni 1366 px. Las grillas se adaptan a teléfonos angostos. Con el caso demo, la página mide ~15.900 px de alto en un teléfono: sigue siendo muy larga (ver la revisión de textos). |
 | Fotos (HEIC del iPhone, fotos grandes, Android) | ✅ Corregido | Se convierten a JPEG y se achican antes de enviarlas. Ya no aparecen el error 413, el «NotReadableError» de Android ni «No se pudo abrir la fotografía» al convertir. |
 | Paso de Análisis preliminar a Evaluación técnica | ✅ Corregido | La foto llega como JPEG, el nombre del caso no se pisa, el tamaño del archivo se guarda bien y la segunda conversión ya no falla por el resguardo. |
@@ -629,4 +629,4 @@ Estas imágenes muestran cómo quedaría con el resto de las propuestas. Se hici
 | #7 | `8f447df` | El lado oculto en fotos de perfil se completa respecto del plano del cuerpo, así que brazo y pierna ya no quedan cruzados. |
 | #8 | `47d6bbf` | Postura recomendada con los modos Actual, Corregida y Comparar, puntos de color y lista de acciones correctivas (`app/modules/posturaCorregida.js`). |
 
-**Verificación:** cada PR se probó con `npm test` y en un navegador real (Playwright, 390 px y escritorio), comparando el código anterior con el nuevo. Vercel publicó cada merge sin errores.
+**Verificación:** cada PR se probó con `node --test` y en un navegador real (Playwright, 390 px y escritorio), comparando el código anterior con el nuevo. Vercel publicó cada merge sin errores.
